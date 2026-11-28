@@ -248,7 +248,7 @@ const SECTIONS = [
  ]},
  {title:'場地狀況', fields:[
   {t:'head', k:'吊掛'},
-  {k:'吊掛類型', t:'multi', opts:['屋頂鋼構','馬道','預埋吊點','地面立腿結構','地面堆疊'], hint:'自己搭立腿、母架把喇叭吊起來（Ground support）請選「地面立腿結構」；吊在場館屋頂上才選「屋頂鋼構」。'},
+  {k:'吊掛類型', t:'multi', opts:['屋頂鋼構','馬道','預埋吊點','地面立腿結構','地面堆疊'], hint:'可以多選。自己搭立腿、母架把喇叭吊起來（Ground support）選「地面立腿結構」，吊在場館屋頂上選「屋頂鋼構」。例如體育場主陣列用立腿、Delay 吊在雨棚或屋頂上，兩個都要選。'},
   {k:'吊掛高度上限 (m)', t:'text', ph:'例：18.5，或「馬道下緣約 20 m」'},
   {k:'中心 Jumbotron', t:'chips', opts:['無','有']},
   {k:'Jumbotron 底部離地高度 (m)', t:'text', when:['中心 Jumbotron','有'], ph:'例：22，或「收到頂約 28 m」'},
@@ -319,7 +319,7 @@ const EN = {
   '3000 人以下':'Under 3,000', '3000–1 萬人':'3,000–10,000', '1–2 萬人':'10,000–20,000', '2–4 萬人':'20,000–40,000', '4 萬人以上':'Over 40,000',
   '系統工程師':'System engineer', '單面台':'End stage', '四面台':'In the round',
   '屋頂鋼構':'Roof steel', '地面立腿結構':'Ground support',
-  '自己搭立腿、母架把喇叭吊起來（Ground support）請選「地面立腿結構」；吊在場館屋頂上才選「屋頂鋼構」。':'Hanging from your own towers / mother grid? Pick Ground support. Pick Roof steel only when hanging from the venue roof.', '馬道':'Catwalk', '預埋吊點':'Embedded points', '地面堆疊':'Ground stack',
+  '可以多選。自己搭立腿、母架把喇叭吊起來（Ground support）選「地面立腿結構」，吊在場館屋頂上選「屋頂鋼構」。例如體育場主陣列用立腿、Delay 吊在雨棚或屋頂上，兩個都要選。':'Pick all that apply. Hanging from your own towers / mother grid: Ground support. Hanging from the venue roof: Roof steel. E.g. a stadium with the mains on ground support and delays hung from the roof or canopy: pick both.', '馬道':'Catwalk', '預埋吊點':'Embedded points', '地面堆疊':'Ground stack',
   '實測':'Measured', '場館資料':'Venue data', '估計':'Estimated', '短':'Short', '適中':'Moderate', '偏長':'A bit long', '很長':'Very long',
   '後環看台':'Rear stands', '側看台':'Side stands', '包廂玻璃':'Suite glass', '後牆':'Rear wall', '側牆':'Side walls', '天花板':'Ceiling',
   '玻璃帷幕':'Glass curtain wall', 'LED 螢幕':'LED screens', '很接近':'Very close', '小差異':'Slightly off', '差很多':'Way off',
