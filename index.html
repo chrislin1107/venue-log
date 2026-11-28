@@ -857,7 +857,7 @@ async function exportPdf(r){
       const urls = splitIds(r[f.k]).map(id => photoCache[id]).filter(Boolean);
       if (urls.length) groups.push({k: f.k, title: t(f.label || f.k), urls, big: !!f.big, note: f.note ? r[f.note] || '' : ''});
     }
-    const html = reportHtml(r, groups);
+    const html = reportHtml(r, await layoutPhotos(groups));
     const name = `${r['場館'] || L('場地', 'Venue')}_${r['演出日期'] || ''}_${L('場館筆記', 'Venue Notes')}.pdf`.replace(/[\\/:*?"<>|]/g, '_');
     if (!LIVE && !REMOTE) {
       showSheet(`<p class="muted" style="margin:0 0 8px">${L('展示版：這是 PDF 的內容預覽，正式版會直接產生 PDF 檔。', 'Demo: this is a preview of the PDF. The live version produces a PDF file.')}</p>
@@ -871,6 +871,26 @@ async function exportPdf(r){
     showSheet(`<h2 style="margin-top:0">${L('PDF 做好了', 'PDF ready')}</h2><p class="muted">${esc(name)}</p>
       <a class="btn pri" style="display:block;text-align:center;text-decoration:none" href="${url}" download="${esc(name)}" target="_blank">${L('下載 PDF', 'Download PDF')}</a>`);
   } catch (e) { showSheet(`<p class="msg">${esc(e.message)}</p>`); }
+}
+// PDF 用：每張照片放進同樣大小的 4:3 白底框（直的左右補白、不裁切），直橫混排也不會一列高一列低
+const PDF_BOX = [1200, 900], PDF_COLS = 2;   // PDF 照片一列幾張
+function boxPhoto(url){
+  return new Promise(res => {
+    const im = new Image();
+    im.onload = () => {
+      const [W, H] = PDF_BOX, s = Math.min(W / im.width, H / im.height);
+      const w = Math.round(im.width * s), h = Math.round(im.height * s);
+      const c = document.createElement('canvas'); c.width = W; c.height = H;
+      const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, W, H);
+      g.drawImage(im, (W - w) / 2, (H - h) / 2, w, h);
+      res(c.toDataURL('image/jpeg', 0.88));
+    };
+    im.onerror = () => res(url);
+    im.src = url;
+  });
+}
+async function layoutPhotos(groups){
+  return Promise.all(groups.map(async g => g.big ? g : {...g, urls: await Promise.all(g.urls.map(boxPhoto))}));
 }
 // 同時最多跑 limit 個；全部跑完才回報第一個錯誤
 async function pool(items, limit, fn){
@@ -892,13 +912,17 @@ function reportHtml(r, groups){
       `<tr><td class="k">${esc(t(f.label || f.k))}</td><td class="v">${f.t === 'stars' ? '★'.repeat(+r[f.k]) + '☆'.repeat(5 - r[f.k]) : esc(tv(r[f.k]))}</td></tr>`).join('');
     return rows ? `<h2>${esc(t(s.title))}</h2><table>${rows}</table>` : '';
   }).join('');
+  // 照片一列 PDF_COLS 張、每張同樣大小（layoutPhotos 已補成 4:3）；只有標題跟第一列綁在一起，其餘可以照列分頁
   const ph = groups.map(g => {
-    let rows = '';
-    if (g.big) rows = g.urls.map(u => `<tr><td colspan="2"><img src="${u}" width="680"></td></tr>`).join('');   // 截圖放大到整頁寬
-    else for (let i = 0; i < g.urls.length; i += 2) {
-      rows += `<tr>${[g.urls[i], g.urls[i + 1]].map(u => `<td>${u ? `<img src="${u}" width="330">` : ''}</td>`).join('')}</tr>`;
+    const rows = [];
+    const n = PDF_COLS, w = Math.floor(680 / n) - 6;
+    if (g.big) g.urls.forEach(u => rows.push(`<tr><td colspan="${n}" class="big"><img src="${u}" width="680"></td></tr>`));   // 截圖放大到整頁寬
+    else for (let i = 0; i < g.urls.length; i += n) {
+      rows.push(`<tr>${Array.from({length: n}, (_, j) => g.urls[i + j]).map(u => `<td style="width:${(100 / n).toFixed(1)}%">${u ? `<img src="${u}" width="${w}">` : ''}</td>`).join('')}</tr>`);
     }
-    return `<div class="keep"><h2>${esc(g.title)}</h2><table class="ph">${rows}</table>${g.note ? `<p class="note">${esc(g.note)}</p>` : ''}</div>`;
+    const note = g.note ? `<p class="note">${esc(g.note)}</p>` : '';
+    return `<div class="keep"><h2>${esc(g.title)}</h2><table class="ph">${rows[0] || ''}</table>${rows.length < 2 ? note : ''}</div>`
+      + (rows.length > 1 ? `<table class="ph">${rows.slice(1).join('')}</table>${note}` : '');
   }).join('');
   const att = FILE_FIELDS.map(f => { const fs = parseFiles(r[f.k]); return fs.length ? `<h2>${esc(t(f.k))}</h2><table>${fs.map(x => `<tr><td class="v">${esc(x.n)}</td></tr>`).join('')}</table>` : ''; }).join('');
   return `<!DOCTYPE html><html lang="${LANG === 'en' ? 'en' : 'zh-Hant'}"><head><meta charset="utf-8"><title>${esc(r['場館'])}</title><style>
@@ -911,17 +935,17 @@ function reportHtml(r, groups){
     table{width:100%;border-collapse:collapse}
     td{padding:5px 6px;vertical-align:top;border-bottom:1px solid #e5e5e5}
     td.k{width:28%;color:#666;font-size:10pt} td.v{white-space:pre-wrap}
-    table.ph td{border:0;padding:4px;width:50%} table.ph img{width:100%;height:auto}
+    table.ph{table-layout:fixed} table.ph td{border:0;padding:3px} table.ph td.big{width:100%} table.ph img{width:100%;height:auto}
     .note{margin:4px 4px 0;white-space:pre-wrap}
-    .foot{margin-top:20px;color:#888;font-size:9pt}
+    .foot{margin:3px 0 0;color:#888;font-size:9pt}
   </style></head><body>
     <div class="top"><img src="${logo}" alt="AcoustiX"><span>${t('場館筆記')}</span></div>
     <h1>${esc(r['場館'])}</h1>
     <p class="meta">${esc(r['城市'])} · ${esc(r['演出日期'])} · ${esc(r['藝人／專案'])}</p>
+    <p class="foot">${L('編號', 'ID')} ${esc(r.ID || '')}　${L('填寫人', 'By')} ${esc(r['填寫人'])}${r['最後修改時間'] ? '　' + L('最後修改', 'Last edited') + ' ' + esc(r['最後修改時間']) : ''}</p>
     ${secs}
     ${ph}
     ${att}
-    <p class="foot">${L('編號', 'ID')} ${esc(r.ID || '')}　${L('填寫人', 'By')} ${esc(r['填寫人'])}${r['最後修改時間'] ? '　' + L('最後修改', 'Last edited') + ' ' + esc(r['最後修改時間']) : ''}</p>
   </body></html>`;
 }
 
@@ -1075,7 +1099,7 @@ function galIdx(){ const g = $('gal'); return Math.round(g.scrollLeft / (g.clien
 function galCount(){ const n = $('gal').children.length; $('zc').textContent = n > 1 ? `${galIdx() + 1} / ${n}` : ''; }
 function galGo(d){ const g = $('gal'); g.scrollTo({left: (galIdx() + d) * g.clientWidth, behavior: 'smooth'}); }
 // 使用說明：圖片打開時才載入，平常不拖慢網頁
-const GUIDE_BASE = '', GUIDE_V = '7a4b21f8';
+const GUIDE_BASE = '', GUIDE_V = 'ebbd44ad';
 function openHelp(){
   const sfx = LANG === 'en' ? '_en' : '';
   [1, 2].forEach(n => { const i = $('guide' + n); i.src = GUIDE_BASE + `guide${n}${sfx}.png?v=` + GUIDE_V; i.alt = t('使用說明') + ' ' + n; });
