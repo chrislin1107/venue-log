@@ -891,8 +891,8 @@ async function exportPdf(r){
 /* PDF 照片排版：每一列先在手機上用 canvas 拼成一張整頁寬的圖（同列等高、寬度照比例、不裁切不補白），
    PDF 裡只是一張張圖往下排，換頁只會發生在列與列之間。列的切法用動態規劃找最接近目標高度的分法。 */
 const PDF_W = 680, PDF_GAP = 6, PDF_BIG_W = 440;          // 版面寬、照片間距、RT60 截圖寬
-const ROW_VENUE = {target: 210, min: 160, max: 280, per: 4};
-const ROW_ROUTE = {target: 260, min: 160, max: 320, per: 3}; // 上下樓照片最多 3 張，排大一點
+const PAGE_AVAIL = 990;                                     // 一頁可放照片的高度（版面座標，留了安全邊距）
+const ROW_VENUE = {base: 210, per: 4}, ROW_ROUTE = {base: 260, per: 3};
 function loadImg(url){ return new Promise(res => { const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = url; }); }
 function packRows(as, o){
   const n = as.length, best = [0], from = [0];
@@ -910,7 +910,7 @@ function packRows(as, o){
   const rows = [];
   for (let i = n; i > 0; i -= from[i]) {
     const k = from[i], h = rowH(i, k);
-    rows.unshift({idx: Array.from({length: k}, (_, j) => i - k + j), h: Math.min(h, n === 1 ? 300 : h > o.max ? o.target : h), full: h <= o.max});
+    rows.unshift({idx: Array.from({length: k}, (_, j) => i - k + j), h: Math.min(h, n === 1 ? (o.single || 300) : h > o.max ? o.target : h), full: h <= o.max});
   }
   return rows;
 }
@@ -922,12 +922,27 @@ function composeRow(imgs, h, center){
   imgs.forEach((im, i) => { g.drawImage(im, Math.round(x * S), 0, Math.round(ws[i] * S), c.height); x += ws[i] + PDF_GAP; });
   return c.toDataURL('image/jpeg', 0.85);
 }
+// 在 avail 高度內找最大的列高：照片少、一頁放得下時就放大填滿；放不下就用基本列高（照列往後面的頁排）
+function fitRows(as, avail, base, per){
+  const opt = T => ({target: T, min: T * 0.76, max: T * 1.34, per, single: T});
+  const total = rows => rows.reduce((a, r) => a + r.h + PDF_GAP, 0);
+  for (let T = 520; T > base; T -= 10) { const rows = packRows(as, opt(T)); if (total(rows) <= avail) return rows; }
+  return packRows(as, {...opt(base), single: 300});
+}
 async function layoutPhotos(groups){
+  const load = async g => (await Promise.all(g.urls.map(loadImg))).filter(Boolean);
+  const big = groups.find(g => g.big), route = groups.find(g => g.k === '上下樓提示照片');
+  const bigImg = big ? (await load(big))[0] : null;
+  const bigW = route ? PDF_BIG_W : PDF_W;                                           // 沒有上下樓照片時 RT60 用整頁寬
+  const bigH = bigImg ? bigW * bigImg.height / bigImg.width + 50 : 0;             // RT60 截圖＋標題
+  const noteH = route && route.note ? Math.ceil(route.note.length / 40) * 22 + 10 : 0;
   return Promise.all(groups.map(async g => {
-    if (g.big) return g;
-    const imgs = (await Promise.all(g.urls.map(loadImg))).filter(Boolean);
+    if (g.big) return {...g, w: bigW};
+    const imgs = await load(g);
     if (!imgs.length) return {...g, rows: []};
-    const rows = packRows(imgs.map(im => im.width / im.height), g.k === '上下樓提示照片' ? ROW_ROUTE : ROW_VENUE);
+    const isRoute = g === route, spec = isRoute ? ROW_ROUTE : ROW_VENUE;
+    const avail = PAGE_AVAIL - 45 - (isRoute ? bigH + noteH : 0);                  // 扣掉標題（和同頁的 RT60、說明）
+    const rows = fitRows(imgs.map(im => im.width / im.height), avail, spec.base, spec.per);
     return {...g, rows: rows.map(r => composeRow(r.idx.map(i => imgs[i]), r.h, imgs.length === 1 || (rows.length === 1 && !r.full)))};
   }));
 }
@@ -948,14 +963,20 @@ function reportHtml(r, groups){
   const moved = new Set(PHOTO_FIELDS.filter(f => f.note && groups.some(g => g.k === f.k)).map(f => f.note));
   const val = f => f.t === 'stars' ? '★'.repeat(+r[f.k]) + '☆'.repeat(5 - r[f.k]) : esc(tv(r[f.k]));
   // 每一節：短欄位一個表格，長文字（area）改成「小標在上、段落在下」，換頁只會在行與行之間斷開
+  const shown = f => f.t !== 'photos' && f.t !== 'files' && r[f.k] && !moved.has(f.k);
+  const cell = f => `<td class="k">${esc(t(f.label || f.k))}</td>`;
   const secs = SECTIONS.map(s => {
-    const fs = s.fields.filter(f => f.t !== 'photos' && f.t !== 'files' && f.t !== 'head' && r[f.k] && !moved.has(f.k));
-    const short = fs.filter(f => f.t !== 'area'), long = fs.filter(f => f.t === 'area');
-    if (!fs.length) return '';
-    return `<h2>${esc(t(s.title))}</h2>`
-      // 短欄位一列放兩組（標籤＋值 ×2），文字頁才放得進一頁
-      + (short.length ? `<table>${Array.from({length: Math.ceil(short.length / 2)}, (_, i) => short.slice(i * 2, i * 2 + 2)).map(pair =>
-          `<tr>${pair.map(f => `<td class="k">${esc(t(f.label || f.k))}</td><td class="v">${val(f)}</td>`).join('')}${pair.length < 2 ? '<td class="k"></td><td class="v"></td>' : ''}</tr>`).join('')}</table>` : '')
+    // 照小標（吊掛、聲學…）分組；組內有填的短欄位是偶數就兩兩並排，奇數就一個一列，不跟別組混排
+    const groupsOf = [[]];
+    s.fields.forEach(f => f.t === 'head' ? groupsOf.push([]) : groupsOf[groupsOf.length - 1].push(f));
+    const rows = groupsOf.flatMap(g => {
+      const short = g.filter(f => shown(f) && f.t !== 'area');
+      if (short.length % 2) return short.map(f => `<tr>${cell(f)}<td class="v" colspan="3">${val(f)}</td></tr>`);
+      return Array.from({length: short.length / 2}, (_, i) => `<tr>${short.slice(i * 2, i * 2 + 2).map(f => cell(f) + `<td class="v">${val(f)}</td>`).join('')}</tr>`);
+    });
+    const long = s.fields.filter(f => shown(f) && f.t === 'area');
+    if (!rows.length && !long.length) return '';
+    return `<h2>${esc(t(s.title))}</h2>` + (rows.length ? `<table>${rows.join('')}</table>` : '')
       + long.map(f => `<p class="lk">${esc(t(f.label || f.k))}</p><p class="lv">${val(f)}</p>`).join('');
   }).join('');
   // 照片：每列一張合成圖。標題跟第一列綁在一起；上下樓照片＋說明整塊綁在一起（最多 3 張，一定放得下）
@@ -963,7 +984,7 @@ function reportHtml(r, groups){
   // 分頁：文字一頁（太長就接著往下）→ 新的一頁放 RT60＋上下樓 → 新的一頁放場地照片
   const blockOf = g => {
     const note = g.note ? `<p class="note">${esc(g.note)}</p>` : '';
-    if (g.big) return `<div class="keep"><h2>${esc(g.title)}</h2>${g.urls.map(u => `<p class="ph c"><img src="${u}" width="${PDF_BIG_W}"></p>`).join('')}</div>`;
+    if (g.big) return `<div class="keep"><h2>${esc(g.title)}</h2>${g.urls.map(u => `<p class="ph c"><img src="${u}" width="${g.w || PDF_BIG_W}"></p>`).join('')}</div>`;
     const rows = g.rows || [];
     if (!rows.length) return '';
     if (g.k === '上下樓提示照片') return `<div class="keep"><h2>${esc(g.title)}</h2>${rows.map(img).join('')}${note}</div>`;
@@ -1147,7 +1168,7 @@ function galIdx(){ const g = $('gal'); return Math.round(g.scrollLeft / (g.clien
 function galCount(){ const n = $('gal').children.length; $('zc').textContent = n > 1 ? `${galIdx() + 1} / ${n}` : ''; }
 function galGo(d){ const g = $('gal'); g.scrollTo({left: (galIdx() + d) * g.clientWidth, behavior: 'smooth'}); }
 // 使用說明：圖片打開時才載入，平常不拖慢網頁
-const GUIDE_BASE = '', GUIDE_V = 'c849c91b';
+const GUIDE_BASE = '', GUIDE_V = 'e79cdc8b';
 function openHelp(){
   const sfx = LANG === 'en' ? '_en' : '';
   [1, 2].forEach(n => { const i = $('guide' + n); i.src = GUIDE_BASE + `guide${n}${sfx}.png?v=` + GUIDE_V; i.alt = t('使用說明') + ' ' + n; });
