@@ -501,7 +501,7 @@ function fieldHtml(f){
     + (f.other ? `<input id="${id}_o" class="other hide" placeholder="${L('請填寫', 'Please specify')}" style="margin-top:8px">` : '');
   else if (f.t === 'stars') ctl = `<div class="stars" id="${id}">${[1,2,3,4,5].map(n => `<button type="button" data-v="${n}">★</button>`).join('')}</div>`;
   else if (f.t === 'photos') { const pi = PHOTO_FIELDS.indexOf(f);
-    ctl = `<label class="addphoto">＋ ${esc(t(f.btn) || L('加照片', 'Add photos'))}<input type="file" accept="image/*"${f.max === 1 ? '' : ' multiple'} onchange="addPhotos(this,${pi})"></label><div class="photos" id="ph_${pi}"></div><div class="sorthint hide" id="phh_${pi}">${L('長按照片拖曳，可以調整順序', 'Long-press and drag a photo to reorder')}</div>`; }
+    ctl = `<label class="addphoto">＋ ${esc(t(f.btn) || L('加照片', 'Add photos'))}<input type="file" accept="image/*,.heic,.heif"${f.max === 1 ? '' : ' multiple'} onchange="addPhotos(this,${pi})"></label><div class="photos" id="ph_${pi}"></div><div class="sorthint hide" id="phh_${pi}">${L('長按照片拖曳，可以調整順序', 'Long-press and drag a photo to reorder')}</div>`; }
   else if (f.t === 'files') { const fi = FILE_FIELDS.indexOf(f);
     ctl = `<label class="addphoto">＋ ${L('加檔案', 'Add files')}<input type="file" multiple onchange="addFiles(this,${fi})"></label><div class="filelist" id="fl_${fi}"></div>`; }
   const tips = f.tips ? `<div class="tips">${L('建議拍：', 'Suggested shots:')}${f.tips.map(x => `<span>${esc(t(x))}</span>`).join('')}</div>` : '';
@@ -668,11 +668,32 @@ async function addPhotos(input, pi){
     try {
       const url = await shrink(file);
       list.push({url, b64: url.split(',')[1]});
-    } catch (e) { toast(L('有一張照片讀不了', "Couldn't read one of the photos")); }
+    } catch (e) { toast(isHeic(file) ? L('HEIC 照片轉換失敗，請改用 JPG 再傳', "Couldn't convert this HEIC photo — please upload a JPG") : L('有一張照片讀不了', "Couldn't read one of the photos")); }
   }
   input.value = ''; renderPhotos(pi);
 }
-function shrink(file){
+// iPhone 的 HEIC：Safari 讀得了，電腦的 Chrome／Edge 讀不了，讀不了時先用 heic-to 轉成 JPEG（用到才載入，約 3 MB）
+const isHeic = f => /image\/hei[cf]/i.test(f.type) || /\.hei[cf]$/i.test(f.name || '');
+let heicLib = null;
+function loadHeic(){
+  return heicLib = heicLib || new Promise((res, rej) => {
+    const sc = document.createElement('script');
+    sc.src = 'https://cdn.jsdelivr.net/npm/heic-to@1.6.7/dist/iife/heic-to.js';
+    sc.onload = () => res(window.HeicTo); sc.onerror = () => { heicLib = null; rej(new Error('heic')); };
+    document.head.appendChild(sc);
+  });
+}
+async function shrink(file){
+  try { return await shrinkImg(file); }
+  catch (e) {
+    if (!isHeic(file)) throw e;
+    toast(L('正在轉換 iPhone 照片格式（HEIC）…', 'Converting iPhone photo (HEIC)…'));
+    const HeicTo = await loadHeic();
+    const jpg = await HeicTo({blob: file, type: 'image/jpeg', quality: 0.92});
+    return await shrinkImg(jpg);
+  }
+}
+function shrinkImg(file){
   return new Promise((res, rej) => {
     const img = new Image(), u = URL.createObjectURL(file);
     img.onload = () => {
