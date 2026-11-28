@@ -937,19 +937,25 @@ function reportHtml(r, groups){
     const short = fs.filter(f => f.t !== 'area'), long = fs.filter(f => f.t === 'area');
     if (!fs.length) return '';
     return `<h2>${esc(t(s.title))}</h2>`
-      + (short.length ? `<table>${short.map(f => `<tr><td class="k">${esc(t(f.label || f.k))}</td><td class="v">${val(f)}</td></tr>`).join('')}</table>` : '')
+      // 短欄位一列放兩組（標籤＋值 ×2），文字頁才放得進一頁
+      + (short.length ? `<table>${Array.from({length: Math.ceil(short.length / 2)}, (_, i) => short.slice(i * 2, i * 2 + 2)).map(pair =>
+          `<tr>${pair.map(f => `<td class="k">${esc(t(f.label || f.k))}</td><td class="v">${val(f)}</td>`).join('')}${pair.length < 2 ? '<td class="k"></td><td class="v"></td>' : ''}</tr>`).join('')}</table>` : '')
       + long.map(f => `<p class="lk">${esc(t(f.label || f.k))}</p><p class="lv">${val(f)}</p>`).join('');
   }).join('');
   // 照片：每列一張合成圖。標題跟第一列綁在一起；上下樓照片＋說明整塊綁在一起（最多 3 張，一定放得下）
   const img = u => `<p class="ph"><img src="${u}" width="${PDF_W}"></p>`;
-  const ph = groups.map(g => {
+  // 分頁：文字一頁（太長就接著往下）→ 新的一頁放 RT60＋上下樓 → 新的一頁放場地照片
+  const blockOf = g => {
     const note = g.note ? `<p class="note">${esc(g.note)}</p>` : '';
     if (g.big) return `<div class="keep"><h2>${esc(g.title)}</h2>${g.urls.map(u => `<p class="ph c"><img src="${u}" width="${PDF_BIG_W}"></p>`).join('')}</div>`;
     const rows = g.rows || [];
     if (!rows.length) return '';
     if (g.k === '上下樓提示照片') return `<div class="keep"><h2>${esc(g.title)}</h2>${rows.map(img).join('')}${note}</div>`;
-    return `<div class="keep"><h2>${esc(g.title)}</h2>${img(rows[0])}</div>${rows.slice(1).map(img).join('')}${note}`;
-  }).join('');
+    return `<div class="keep newpage"><h2>${esc(g.title)}</h2>${img(rows[0])}</div>${rows.slice(1).map(img).join('')}${note}`;
+  };
+  const lead = groups.filter(g => g.k !== '照片').map(blockOf).filter(Boolean);
+  const ph = (lead.length ? `<div class="keep newpage">${lead.join('').replace(/<div class="keep">/g, '<div>')}</div>` : '')
+    + groups.filter(g => g.k === '照片').map(blockOf).join('');
   const att = FILE_FIELDS.map(f => { const fs = parseFiles(r[f.k]); return fs.length ? `<h2>${esc(t(f.k))}</h2>${fs.map(x => `<p class="att">${esc(x.n)}</p>`).join('')}` : ''; }).join('');
   return `<!DOCTYPE html><html lang="${LANG === 'en' ? 'en' : 'zh-Hant'}"><head><meta charset="utf-8"><title>${esc(r['場館'])}</title><style>
     body{font-family:"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;color:#151515;font-size:10.5pt;line-height:1.45;margin:24px}
@@ -960,9 +966,9 @@ function reportHtml(r, groups){
     .keep{page-break-inside:avoid;break-inside:avoid} tr{page-break-inside:avoid;break-inside:avoid}
     table{width:100%;border-collapse:collapse}
     td{padding:4px 6px;vertical-align:top;border-bottom:0.5pt solid #ddd}
-    td.k{width:150px;color:#666;font-size:9pt} td.v{white-space:pre-wrap;font-size:10.5pt}
+    table{table-layout:fixed} td.k{width:17%;color:#666;font-size:8.5pt} td.v{width:33%;white-space:pre-wrap;font-size:10pt}
     .lk{margin:8px 0 1px;color:#666;font-size:9pt;page-break-after:avoid;break-after:avoid} .lv{margin:0 0 4px;white-space:pre-wrap}
-    .ph{margin:0 0 6px} .c{text-align:center}
+    .ph{margin:0 0 6px} .c{text-align:center} .newpage{page-break-before:always;break-before:page}
     .note{margin:2px 0 6px;white-space:pre-wrap} .att{margin:2px 0}
   </style></head><body>
     <div class="top"><img src="${logo}" alt="AcoustiX"><span>${t('場館筆記')}</span></div>
@@ -1125,7 +1131,7 @@ function galIdx(){ const g = $('gal'); return Math.round(g.scrollLeft / (g.clien
 function galCount(){ const n = $('gal').children.length; $('zc').textContent = n > 1 ? `${galIdx() + 1} / ${n}` : ''; }
 function galGo(d){ const g = $('gal'); g.scrollTo({left: (galIdx() + d) * g.clientWidth, behavior: 'smooth'}); }
 // 使用說明：圖片打開時才載入，平常不拖慢網頁
-const GUIDE_BASE = '', GUIDE_V = '5faae78b';
+const GUIDE_BASE = '', GUIDE_V = 'c849c91b';
 function openHelp(){
   const sfx = LANG === 'en' ? '_en' : '';
   [1, 2].forEach(n => { const i = $('guide' + n); i.src = GUIDE_BASE + `guide${n}${sfx}.png?v=` + GUIDE_V; i.alt = t('使用說明') + ' ' + n; });
