@@ -923,27 +923,40 @@ function composeRow(imgs, h, center){
   return c.toDataURL('image/jpeg', 0.85);
 }
 // 在 avail 高度內找最大的列高：照片少、一頁放得下時就放大填滿；放不下就用基本列高（照列往後面的頁排）
-function fitRows(as, avail, base, per){
+const rowsTotal = rows => rows.reduce((a, r) => a + r.h + PDF_GAP, 0);
+// 在 avail 高度內找最大的列高（從大往小試，最小到 floor）；回傳 {rows, fits}
+function fitRows(as, avail, base, per, floor = base){
   const opt = T => ({target: T, min: T * 0.76, max: T * 1.34, per, single: T});
-  const total = rows => rows.reduce((a, r) => a + r.h + PDF_GAP, 0);
-  for (let T = 520; T > base; T -= 10) { const rows = packRows(as, opt(T)); if (total(rows) <= avail) return rows; }
-  return packRows(as, {...opt(base), single: 300});
+  for (let T = 520; T >= floor; T -= 10) { const rows = packRows(as, opt(T)); if (rowsTotal(rows) <= avail) return {rows, fits: true}; }
+  return {rows: packRows(as, {...opt(base), single: 300}), fits: false};
 }
+const BLOCK_AVAIL = 940;   // RT60＋上下樓那一頁整塊綁在一起，超出就會被拆頁，所以估得保守一點
 async function layoutPhotos(groups){
   const load = async g => (await Promise.all(g.urls.map(loadImg))).filter(Boolean);
   const big = groups.find(g => g.big), route = groups.find(g => g.k === '上下樓提示照片');
-  const bigImg = big ? (await load(big))[0] : null;
-  const bigW = PDF_W;                                                               // RT60 截圖固定整頁寬（Chris 指定）
-  const bigH = bigImg ? bigW * bigImg.height / bigImg.width + 50 : 0;             // RT60 截圖＋標題
-  const noteH = route && route.note ? Math.ceil(route.note.length / 40) * 22 + 10 : 0;
+  const bigImg = big ? (await load(big))[0] : null, routeImgs = route ? await load(route) : [];
+  const bigHof = w => bigImg ? w * bigImg.height / bigImg.width + 50 : 0;          // RT60 截圖＋標題
+  const noteH = route && route.note ? Math.ceil(route.note.length / 38) * 24 + 14 : 0;
+  // RT60 預設整頁寬；上下樓照片在剩下空間放不下（列高 200 以上）時，才把 RT60 縮小，最小 360 寬
+  // RT60 很直的時候，整頁寬本身就會超過一頁：寬度上限取「單獨放得進一頁」
+  const wMax = bigImg ? Math.min(PDF_W, Math.floor((BLOCK_AVAIL - 95) * bigImg.width / bigImg.height)) : PDF_W;
+  let bigW = wMax, routeFit = null;
+  if (routeImgs.length) {
+    const as = routeImgs.map(im => im.width / im.height);
+    for (let w = wMax; w >= Math.min(360, wMax); w -= 20) {
+      routeFit = fitRows(as, BLOCK_AVAIL - 45 - bigHof(w) - noteH, ROW_ROUTE.base, ROW_ROUTE.per, 200);
+      bigW = w;
+      if (routeFit.fits) break;
+    }
+    if (!routeFit.fits) routeFit = fitRows(as, BLOCK_AVAIL - 45 - bigHof(bigW) - noteH, ROW_ROUTE.base, ROW_ROUTE.per, 100);
+  }
+  const compose = (imgs, rows) => rows.map(r => composeRow(r.idx.map(i => imgs[i]), r.h, imgs.length === 1 || (rows.length === 1 && !r.full)));
   return Promise.all(groups.map(async g => {
     if (g.big) return {...g, w: bigW};
+    if (g === route) return {...g, rows: routeImgs.length ? compose(routeImgs, routeFit.rows) : []};
     const imgs = await load(g);
     if (!imgs.length) return {...g, rows: []};
-    const isRoute = g === route, spec = isRoute ? ROW_ROUTE : ROW_VENUE;
-    const avail = PAGE_AVAIL - 45 - (isRoute ? bigH + noteH : 0);                  // 扣掉標題（和同頁的 RT60、說明）
-    const rows = fitRows(imgs.map(im => im.width / im.height), avail, spec.base, spec.per);
-    return {...g, rows: rows.map(r => composeRow(r.idx.map(i => imgs[i]), r.h, imgs.length === 1 || (rows.length === 1 && !r.full)))};
+    return {...g, rows: compose(imgs, fitRows(imgs.map(im => im.width / im.height), PAGE_AVAIL - 45, ROW_VENUE.base, ROW_VENUE.per).rows)};
   }));
 }
 // 同時最多跑 limit 個；全部跑完才回報第一個錯誤
