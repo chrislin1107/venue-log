@@ -248,7 +248,7 @@ const SECTIONS = [
  ]},
  {title:'場地狀況', fields:[
   {t:'head', k:'吊掛'},
-  {k:'吊掛類型', t:'multi', opts:['屋頂鋼構','馬道','預埋吊點','Ground support','地面堆疊']},
+  {k:'吊掛類型', t:'multi', opts:['屋頂鋼構','馬道','預埋吊點','地面立腿結構','地面堆疊'], hint:'自己搭立腿、母架把喇叭吊起來（Ground support）請選「地面立腿結構」；吊在場館屋頂上才選「屋頂鋼構」。'},
   {k:'吊掛高度上限 (m)', t:'text', ph:'例：18.5，或「馬道下緣約 20 m」'},
   {k:'中心 Jumbotron', t:'chips', opts:['無','有']},
   {k:'Jumbotron 底部離地高度 (m)', t:'text', when:['中心 Jumbotron','有'], ph:'例：22，或「收到頂約 28 m」'},
@@ -285,7 +285,7 @@ let LANG = (() => { try { return localStorage.getItem('lang') || 'zh'; } catch (
 const L = (zh, en) => LANG === 'en' ? en : zh;          // 帶數字的句子直接寫兩種
 const t = s => (LANG === 'en' && s != null && EN[s] != null) ? EN[s] : s;   // 固定字串查表
 // 存的值（例如「後牆、其他：看台欄杆」）轉成目前語言顯示
-const tv = v => LANG !== 'en' || !v ? (v ?? '') : String(v).split('、').map(x => x.startsWith('其他：') ? 'Other: ' + x.slice(3) : t(x)).join(', ');
+const tv = v => !v ? (v ?? '') : LANG !== 'en' ? String(v).split('、').map(x => RENAMED[x] || x).join('、') : String(v).split('、').map(x => RENAMED[x] || x).map(x => x.startsWith('其他：') ? 'Other: ' + x.slice(3) : t(x)).join(', ');
 // 後端回來的錯誤訊息
 const ERR = [['授權碼錯太多次', 'Too many wrong codes. Try again in a few minutes.'], ['授權碼不正確', 'Access code is wrong or disabled.'],
   ['連不上伺服器', "Can't reach the server. Check your connection."], ['找不到這筆紀錄', 'Record not found.'], ['照片太大', 'Photo is too large or empty.'],
@@ -318,7 +318,8 @@ const EN = {
   '其他':'Other', '無':'None', '有':'Yes', '體育館':'Arena', '體育場':'Stadium', '劇院':'Theater', '戶外':'Outdoor',
   '3000 人以下':'Under 3,000', '3000–1 萬人':'3,000–10,000', '1–2 萬人':'10,000–20,000', '2–4 萬人':'20,000–40,000', '4 萬人以上':'Over 40,000',
   '系統工程師':'System engineer', '單面台':'End stage', '四面台':'In the round',
-  '屋頂鋼構':'Roof steel', '馬道':'Catwalk', '預埋吊點':'Embedded points', '地面堆疊':'Ground stack',
+  '屋頂鋼構':'Roof steel', '地面立腿結構':'Ground support',
+  '自己搭立腿、母架把喇叭吊起來（Ground support）請選「地面立腿結構」；吊在場館屋頂上才選「屋頂鋼構」。':'Hanging from your own towers / mother grid? Pick Ground support. Pick Roof steel only when hanging from the venue roof.', '馬道':'Catwalk', '預埋吊點':'Embedded points', '地面堆疊':'Ground stack',
   '實測':'Measured', '場館資料':'Venue data', '估計':'Estimated', '短':'Short', '適中':'Moderate', '偏長':'A bit long', '很長':'Very long',
   '後環看台':'Rear stands', '側看台':'Side stands', '包廂玻璃':'Suite glass', '後牆':'Rear wall', '側牆':'Side walls', '天花板':'Ceiling',
   '玻璃帷幕':'Glass curtain wall', 'LED 螢幕':'LED screens', '很接近':'Very close', '小差異':'Slightly off', '差很多':'Way off',
@@ -546,8 +547,9 @@ function chipsValue(el){
   return [...el.querySelectorAll('button.on')].map(b =>
     b.dataset.v === '其他' && o && o.value.trim() ? '其他：' + o.value.trim() : b.dataset.v).join('、');
 }
+const RENAMED = {'Ground support': '地面立腿結構'};   // 選項改過名字：舊紀錄的值照新名稱顯示
 function setChips(el, v){
-  const items = v ? v.split('、') : [], o = $(el.id + '_o');
+  const items = v ? v.split('、').map(x => RENAMED[x] || x) : [], o = $(el.id + '_o');
   const other = items.find(s => s.startsWith('其他'));
   el.querySelectorAll('button').forEach(b => b.classList.toggle('on',
     b.dataset.v === '其他' ? !!other : items.includes(b.dataset.v)));
