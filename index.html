@@ -930,6 +930,23 @@ function fitRows(as, avail, base, per, floor = base){
   for (let T = 520; T >= floor; T -= 10) { const rows = packRows(as, opt(T)); if (rowsTotal(rows) <= avail) return {rows, fits: true}; }
   return {rows: packRows(as, {...opt(base), single: 300}), fits: false};
 }
+// 上下樓照片（最多 3 張）：試所有分列方式（3／2+1／1+2／1+1+1…），每列一樣高（湊不滿的列置中），
+// 高度取「放得進 avail、每列不超過頁寬、最高 480」的最大值，挑照片總面積最大的
+function routeLayout(as, avail){
+  const n = as.length, comps = [];
+  const walk = (left, cur) => { if (!left) return comps.push(cur); for (let k = 1; k <= Math.min(3, left); k++) walk(left - k, [...cur, k]); };
+  walk(n, []);
+  let best = null;
+  comps.forEach(c => {
+    let i = 0;
+    const rows = c.map(k => { const idx = Array.from({length: k}, (_, j) => i + j); i += k; return idx; });
+    const sumAs = idx => idx.reduce((a, j) => a + as[j], 0);
+    const h = Math.min(480, (avail - PDF_GAP * rows.length) / rows.length, ...rows.map(idx => (PDF_W - PDF_GAP * (idx.length - 1)) / sumAs(idx)));
+    const area = h * h * sumAs(rows.flat()) - rows.length;           // 面積一樣時列數少的優先
+    if (!best || area > best.area) best = {area, rows: rows.map(idx => ({idx, h, full: Math.abs(h * sumAs(idx) + PDF_GAP * (idx.length - 1) - PDF_W) < 1, center: true}))};
+  });
+  return best.rows;
+}
 const BLOCK_AVAIL = 940;   // RT60＋上下樓那一頁整塊綁在一起，超出就會被拆頁，所以估得保守一點
 async function layoutPhotos(groups){
   const load = async g => (await Promise.all(g.urls.map(loadImg))).filter(Boolean);
@@ -938,19 +955,17 @@ async function layoutPhotos(groups){
   const bigHof = w => bigImg ? w * bigImg.height / bigImg.width + 50 : 0;          // RT60 截圖＋標題
   const noteH = route && route.note ? Math.ceil(route.note.length / 38) * 24 + 14 : 0;
   // RT60 預設整頁寬；上下樓照片在剩下空間放不下（列高 200 以上）時，才把 RT60 縮小，最小 360 寬
-  // RT60 很直的時候，整頁寬本身就會超過一頁：寬度上限取「單獨放得進一頁」
-  const wMax = bigImg ? Math.min(PDF_W, Math.floor((BLOCK_AVAIL - 95) * bigImg.width / bigImg.height)) : PDF_W;
-  let bigW = wMax, routeFit = null;
+  // 上下樓照片優先：先在「RT60 用最小寬度」的前提下把上下樓照片放到最大，RT60 再用剩下的空間（360–520 寬）
+  const RT_MIN = 400, RT_MAX = 520;
+  const rtFit = h => bigImg ? Math.max(Math.min(RT_MAX, Math.floor((h - 50) * bigImg.width / bigImg.height)), Math.min(RT_MIN, RT_MAX)) : 0;
+  let bigW = bigImg ? rtFit(BLOCK_AVAIL - 45) : RT_MAX, routeFit = null;
   if (routeImgs.length) {
     const as = routeImgs.map(im => im.width / im.height);
-    for (let w = wMax; w >= Math.min(360, wMax); w -= 20) {
-      routeFit = fitRows(as, BLOCK_AVAIL - 45 - bigHof(w) - noteH, ROW_ROUTE.base, ROW_ROUTE.per, 200);
-      bigW = w;
-      if (routeFit.fits) break;
-    }
-    if (!routeFit.fits) routeFit = fitRows(as, BLOCK_AVAIL - 45 - bigHof(bigW) - noteH, ROW_ROUTE.base, ROW_ROUTE.per, 100);
+    const roomForRoute = BLOCK_AVAIL - 45 - noteH - (bigImg ? bigHof(RT_MIN) : 0);
+    routeFit = {rows: routeLayout(as, roomForRoute)};
+    if (bigImg) bigW = Math.max(RT_MIN, rtFit(BLOCK_AVAIL - 45 - noteH - rowsTotal(routeFit.rows)));
   }
-  const compose = (imgs, rows) => rows.map(r => composeRow(r.idx.map(i => imgs[i]), r.h, imgs.length === 1 || (rows.length === 1 && !r.full)));
+  const compose = (imgs, rows) => rows.map(r => composeRow(r.idx.map(i => imgs[i]), r.h, r.center || imgs.length === 1 || (rows.length === 1 && !r.full)));
   return Promise.all(groups.map(async g => {
     if (g.big) return {...g, w: bigW};
     if (g === route) return {...g, rows: routeImgs.length ? compose(routeImgs, routeFit.rows) : []};
@@ -1181,7 +1196,7 @@ function galIdx(){ const g = $('gal'); return Math.round(g.scrollLeft / (g.clien
 function galCount(){ const n = $('gal').children.length; $('zc').textContent = n > 1 ? `${galIdx() + 1} / ${n}` : ''; }
 function galGo(d){ const g = $('gal'); g.scrollTo({left: (galIdx() + d) * g.clientWidth, behavior: 'smooth'}); }
 // 使用說明：圖片打開時才載入，平常不拖慢網頁
-const GUIDE_BASE = '', GUIDE_V = '2a7c0ba3';
+const GUIDE_BASE = '', GUIDE_V = 'd0706349';
 function openHelp(){
   const sfx = LANG === 'en' ? '_en' : '';
   [1, 2].forEach(n => { const i = $('guide' + n); i.src = GUIDE_BASE + `guide${n}${sfx}.png?v=` + GUIDE_V; i.alt = t('使用說明') + ' ' + n; });
