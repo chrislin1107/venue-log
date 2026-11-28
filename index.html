@@ -346,11 +346,17 @@ const LIVE = typeof google !== 'undefined' && google.script && google.script.run
 // 放在 GitHub 的版本：build.py 會填入 Apps Script 網址，網頁改用 API 連後端
 const API_URL = 'https://script.google.com/macros/s/AKfycbwLEQ4KHCbmoUh-wNp7PP1cH4ryf_TKZqaVe4UdjrywuvNQ1BpK8RztlVSPNG-INbVj/exec';
 const REMOTE = !LIVE && API_URL.startsWith('https://');
+// 每台裝置一個隨機代號，後端用來分開計算授權碼錯幾次
+function deviceId(){
+  let d = store.get('dev');
+  if (!d) { d = Math.random().toString(36).slice(2, 12) + Date.now().toString(36); store.set('dev', d); }
+  return d;
+}
 function call(fn, ...args){
   return call0(fn, ...args).catch(e => { throw new Error(tErr(e && e.message ? e.message : String(e))); });
 }
 function call0(fn, ...args){
-  if (REMOTE) return fetch(API_URL, {method: 'POST', body: JSON.stringify({fn, args})})
+  if (REMOTE) return fetch(API_URL, {method: 'POST', body: JSON.stringify({fn, args, dev: deviceId()})})
     .catch(() => { throw new Error('連不上伺服器，請檢查網路'); })
     .then(r => r.json())
     .then(j => { if (!j.ok) throw new Error(j.error); return j.data; });
@@ -566,7 +572,7 @@ function getData(){
   ALL.forEach((f, i) => {
     const el = $('f_' + i);
     if (f.t === 'photos' || f.t === 'files' || f.t === 'head') return;
-    if (f.when && !whenOk(f)) return;
+    if (f.when && !whenOk(f)) { d[f.k] = ''; return; }
     if (f.t === 'chips' || f.t === 'multi') d[f.k] = chipsValue(el);
     else if (f.t === 'stars') d[f.k] = el.dataset.val || '';
     else d[f.k] = el.value.trim();
@@ -655,7 +661,7 @@ async function submit(){
     lastSaved = {...d, ID: id, '照片': ids.join(',')};
     remember(d); venueOpen = null;
     if (d['場館'] && !editId) { pubSugg.counts = pubSugg.counts || {}; pubSugg.counts[d['場館']] = (pubSugg.counts[d['場館']] || 0) + 1; }
-    editId = null; records = null; store.set('draft', null);
+    editId = null; records = null; store.set('draft', null); clearTimeout(photoDraftT); photoDraft.clear();
     $('detailView').classList.add('hide');
     $('done').classList.remove('hide'); $('editBanner').classList.add('hide'); $('draftBanner').classList.add('hide');
     showStep();
@@ -718,12 +724,38 @@ function shrinkImg(file){
     img.onerror = rej; img.src = u;
   });
 }
+const photoDraft = {
+  db(){ return this._db = this._db || new Promise((res, rej) => { const r = indexedDB.open('venue-notes', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); },
+  async run(mode, fn){ try { const db = await this.db(); return await new Promise((res, rej) => {
+    const tx = db.transaction('kv', mode), q = fn(tx.objectStore('kv')); tx.oncomplete = () => res(q && q.result); tx.onerror = () => rej(tx.error); }); } catch (e) { return null; } },
+  save(v){ return this.run('readwrite', st => st.put(v, 'photos')); },
+  load(){ return this.run('readonly', st => st.get('photos')); },
+  clear(){ return this.run('readwrite', st => st.delete('photos')); },
+};
+let photoDraftT;
+function savePhotoDraft(){
+  if (editId) return;
+  clearTimeout(photoDraftT);
+  photoDraftT = setTimeout(() => {
+    const sets = PHOTO_FIELDS.map((f, pi) => (photoSets[pi] || []).map(p => ({id: p.id || null, b64: p.b64 || null, url: p.b64 ? null : p.url})));
+    sets.some(x => x.length) ? photoDraft.save(sets) : photoDraft.clear();
+  }, 300);
+}
+async function restorePhotoDraft(){
+  const sets = await photoDraft.load();
+  if (!Array.isArray(sets) || !sets.some(x => x && x.length) || editId) return false;
+  PHOTO_FIELDS.forEach((f, pi) => photoSets[pi] = (sets[pi] || []).map(p => ({...(p.id ? {id: p.id} : {}), ...(p.b64 ? {b64: p.b64} : {}),
+    url: p.b64 ? 'data:image/jpeg;base64,' + p.b64 : (p.url || '')})));
+  renderPhotos(); return true;
+}
 function renderPhotos(pi){
-  if (pi == null) return PHOTO_FIELDS.forEach((_, i) => renderPhotos(i));
+  if (pi == null) { PHOTO_FIELDS.forEach((_, i) => renderPhotos(i)); return; }
   const list = photoSets[pi] || [], box = $('ph_' + pi);
   box.innerHTML = list.map((p, i) => `<div data-i="${i}">${p.url ? `<img src="${p.url}" draggable="false" onclick="dragJust || zoom(this)" alt="">` : ''}<b onclick="photoSets[${pi}].splice(${i},1);renderPhotos(${pi})">×</b><i>${i + 1}</i></div>`).join('');
   box.classList.toggle('sortable', list.length > 1);
   $('phh_' + pi).classList.toggle('hide', list.length < 2);
+  savePhotoDraft();
 }
 // 拖曳調整照片順序：手機長按後拖、電腦直接拖。放開時照 DOM 順序重排 photoSets
 let dragJust = false;
@@ -771,7 +803,12 @@ function sortable(box, pi){
 /* 附加檔案：直接上傳（每個 30 MB 內），太大的請貼連結 */
 const BLOCKED = /\.(exe|msi|bat|cmd|com|scr|ps1|sh|app|dmg|pkg|apk|js|vbs|jar|html?|svg)$/i;
 const fmtSize = n => n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
-function parseFiles(v){ try { const a = JSON.parse(v || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
+// 附件欄的 JSON 是填寫的人送來的（不用授權碼），只收 Drive 檔案 ID 格式的項目
+function parseFiles(v){
+  try { const a = JSON.parse(v || '[]');
+    return Array.isArray(a) ? a.filter(x => x && /^[\w-]{10,}$/.test(String(x.id)) && typeof x.n === 'string').map(x => ({id: String(x.id), n: x.n.slice(0, 200)})) : [];
+  } catch (e) { return []; }
+}
 async function addFiles(input, fi){
   const f = FILE_FIELDS[fi], list = fileSets[fi] = fileSets[fi] || [];
   for (const file of input.files) {
@@ -908,7 +945,7 @@ async function openSearch(){
   if (!records) {
     $('list').innerHTML = `<p class="muted">${L('載入中…', 'Loading…')}</p>`;
     try { records = await call('listRecords', code()); }
-    catch (e) { return kick(e.message); }
+    catch (e) { return isAuthErr(e.message) ? kick(e.message) : loadFail(e.message, 'openSearch()'); }
   }
   renderList();
 }
@@ -923,6 +960,13 @@ async function login(){
   } catch (e) { $('gateMsg').textContent = e.message; }
 }
 function kick(m){ logout(); $('gateMsg').textContent = m; }
+const isAuthErr = m => /授權碼|access code|too many wrong/i.test(String(m));
+// 網路不穩時不要把人登出：顯示錯誤和「重試」
+function loadFail(m, retry, inDetail){
+  const html = `<p class="msg">${esc(m)}</p><button class="btn" style="width:100%" onclick="${retry}">${L('重試', 'Retry')}</button>`;
+  if (inDetail) $('detailView').innerHTML = `<button class="back" onclick="backFromRecord()">‹ ${L('回列表', 'Back to list')}</button>` + html;
+  else $('list').innerHTML = html;
+}
 function logout(){
   store.set('code', null, true); store.set('name', null, true); records = null;
   $('detailView').classList.add('hide'); openSearch();
@@ -948,7 +992,7 @@ function renderList(){
   }
   $('list').onclick = null;
   $('count').textContent = L(`共 ${rows.length} 筆`, `${rows.length} record${rows.length === 1 ? '' : 's'}`);
-  $('list').innerHTML = rows.map(r => `<a class="item" onclick="openRecord('${esc(r.ID)}')">
+  $('list').innerHTML = rows.map(r => `<a class="item" data-id="${esc(r.ID)}" onclick="openRecord(this.dataset.id)">
     <div class="v">${esc(r['場館'])}<span class="tag">${esc(tv(r['系統品牌']))}</span></div>
     <div class="m">${esc(r['城市'])} · ${esc(r['演出日期'])} · ${esc(r['藝人／專案'])}</div>
     <div class="m">${L(esc(r['填寫人']) + ' 填寫', 'By ' + esc(r['填寫人']))}</div></a>`).join('') || `<p class="muted">${L('沒有符合的紀錄', 'No matching records')}</p>`;
@@ -958,7 +1002,8 @@ async function openRecord(id){
   $('listView').classList.add('hide');
   const dv = $('detailView'); dv.classList.remove('hide'); dv.innerHTML = `<p class="muted">${L('載入中…', 'Loading…')}</p>`;
   window.scrollTo(0, 0);
-  try { current = await call('getRecord', code(), id); } catch (e) { return kick(e.message); }
+  try { current = await call('getRecord', code(), id); }
+  catch (e) { return isAuthErr(e.message) ? kick(e.message) : loadFail(e.message, `openRecord('${String(id).replace(/[^\w-]/g, '')}')`, true); }
   renderRecord(current);
 }
 function renderRecord(r){
@@ -973,7 +1018,7 @@ function renderRecord(r){
     <p class="muted" style="margin:0 0 14px">${esc(r['城市'])} · ${esc(r['演出日期'])} · ${esc(r['藝人／專案'])}</p>
     ${secs}
     ${PHOTO_FIELDS.map(f => { const ids = splitIds(r[f.k]); return ids.length ? `<div class="card sec"><h3>${esc(t(f.label || f.k))}</h3><div class="photos">${ids.map(p => `<div data-p="${esc(p)}"></div>`).join('')}</div></div>` : ''; }).join('')}
-    ${FILE_FIELDS.map(f => { const fs = parseFiles(r[f.k]); return fs.length ? `<div class="card sec"><h3>${esc(t(f.k))}</h3><div class="filelist">${fs.map(x => `<div><span>${esc(x.n)}</span><b onclick="downloadFile('${esc(x.id)}')">${L('下載', 'Download')}</b></div>`).join('')}</div></div>` : ''; }).join('')}
+    ${FILE_FIELDS.map(f => { const fs = parseFiles(r[f.k]); return fs.length ? `<div class="card sec"><h3>${esc(t(f.k))}</h3><div class="filelist">${fs.map(x => `<div><span>${esc(x.n)}</span><b data-id="${esc(x.id)}" onclick="downloadFile(this.dataset.id)">${L('下載', 'Download')}</b></div>`).join('')}</div></div>` : ''; }).join('')}
     <p class="muted" style="font-size:12px">${L('編號', 'ID')} ${esc(r.ID)} · ${L('建立', 'Created')} ${esc(r['建立時間'])} · ${L('最後修改', 'Last edited')} ${esc(r['最後修改時間'])}（${esc(r['最後修改人'])}）</p>
     <div style="display:flex;gap:10px">
       <button class="btn" onclick="exportPdf(current)">${t('輸出 PDF')}</button>
@@ -999,7 +1044,7 @@ function openVenue(v){
     ${notes.length ? `<div class="card sec"><h3>${L('歷次「下次要注意」', '"Notes for next time" from every visit')}</h3>${notes.map(r => `<div class="note">
       <div class="m">${esc(r['演出日期'])} · ${esc(r['藝人／專案'])} · ${esc(r['填寫人'])}</div><div>${esc(r['下次要注意'])}</div></div>`).join('')}</div>` : ''}
     <h3 style="font-size:15px;margin:18px 0 8px">${L('各筆紀錄', 'Records')}</h3>
-    ${rs.map(r => `<a class="item" onclick="openRecord('${esc(r.ID)}')">
+    ${rs.map(r => `<a class="item" data-id="${esc(r.ID)}" onclick="openRecord(this.dataset.id)">
       <div class="v" style="font-size:16px">${esc(r['演出日期'])}<span class="tag">${esc(tv(r['系統品牌']))}</span></div>
       <div class="m">${esc(r['藝人／專案'])} · ${L(esc(r['填寫人']) + ' 填寫', 'by ' + esc(r['填寫人']))}</div></a>`).join('')}`;
 }
@@ -1086,6 +1131,7 @@ call('getSuggestions').then(x => { if (x) pubSugg = x; updateVenueCount(); }).ca
 const draft = store.get('draft');
 if (draft) { try { setData(JSON.parse(draft)); $('draftBanner').classList.remove('hide'); } catch (e) {} }
 else setData({'填寫人': store.get('who') || ''});
+restorePhotoDraft().then(ok => { if (ok) $('draftBanner').classList.remove('hide'); });
 showStep();
 </script>
 </body>
