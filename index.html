@@ -273,7 +273,7 @@ const SECTIONS = [
   {k:'下次要注意', t:'area', hint:'這欄最重要：下一組人來這個場館，最需要知道什麼？'},
   {k:'場地好做程度', t:'stars'},
   {k:'照片', label:'場地照片', t:'photos', max:20, btn:'加場地照片',
-   tips:['從 FOH 看舞台','從舞台看觀眾席','吊點／屋頂結構','問題反射面','看台'],
+   tips:['從 FOH 看舞台','從舞台看觀眾席','吊點／屋頂結構','問題反射面','看台','開票圖'],
    hint:'建議照上面的角度拍，之後比對同一個場館比較容易。最多 20 張，會自動壓縮。'},
   {k:'附加檔案', t:'files', max:5, maxMB:30, hint:'PDF、Excel、Smaart 匯出檔、壓縮檔都可以。每個 30 MB 以內，最多 5 個。'},
   {k:'檔案連結', t:'area', ph:'超過 30 MB 的檔案請貼雲端連結，記得開分享權限'},
@@ -335,7 +335,7 @@ const EN = {
   '加上下樓提示照片':'Add route photos', '拍樓梯入口、轉角、貨梯位置這類找路用的照片。最多 3 張，會自動壓縮。':'Shoot stair entrances, turns, lift locations — whatever helps find the way. Up to 3, auto-compressed.',
   '這場遇到什麼、怎麼解決，例：Delay 打到後牆 → 砍 2 kHz 3 dB':'What happened at this show and how you fixed it, e.g. delays hitting the rear wall → cut 2 kHz by 3 dB',
   '寫這一場的狀況和處理方式。場館本身的特性寫在第 2 頁「場地說明」，不用重複貼。':'What happened at this show and how you handled it. Venue characteristics go under "Venue notes" on page 2 — no need to paste them twice.', '這欄最重要：下一組人來這個場館，最需要知道什麼？':'The most important field: what does the next crew most need to know about this venue?',
-  '加場地照片':'Add venue photos', '從 FOH 看舞台':'FOH to stage', '從舞台看觀眾席':'Stage to audience', '吊點／屋頂結構':'Rigging / roof', '看台':'Stands',
+  '加場地照片':'Add venue photos', '從 FOH 看舞台':'FOH to stage', '從舞台看觀眾席':'Stage to audience', '吊點／屋頂結構':'Rigging / roof', '看台':'Stands', '開票圖':'Seating map',
   '建議照上面的角度拍，之後比對同一個場館比較容易。最多 20 張，會自動壓縮。':'Shooting these angles makes visits to the same venue easy to compare. Up to 20, auto-compressed.',
   'PDF、Excel、Smaart 匯出檔、壓縮檔都可以。每個 30 MB 以內，最多 5 個。':'PDF, Excel, Smaart exports, zip files are all fine. Up to 5 files, 30 MB each.',
   '超過 30 MB 的檔案請貼雲端連結，記得開分享權限':'For files over 30 MB, paste a cloud link — remember to turn on sharing',
@@ -1075,7 +1075,7 @@ function galIdx(){ const g = $('gal'); return Math.round(g.scrollLeft / (g.clien
 function galCount(){ const n = $('gal').children.length; $('zc').textContent = n > 1 ? `${galIdx() + 1} / ${n}` : ''; }
 function galGo(d){ const g = $('gal'); g.scrollTo({left: (galIdx() + d) * g.clientWidth, behavior: 'smooth'}); }
 // 使用說明：圖片打開時才載入，平常不拖慢網頁
-const GUIDE_BASE = '', GUIDE_V = 'd60d3cad';
+const GUIDE_BASE = '', GUIDE_V = '7a4b21f8';
 function openHelp(){
   const sfx = LANG === 'en' ? '_en' : '';
   [1, 2].forEach(n => { const i = $('guide' + n); i.src = GUIDE_BASE + `guide${n}${sfx}.png?v=` + GUIDE_V; i.alt = t('使用說明') + ' ' + n; });
