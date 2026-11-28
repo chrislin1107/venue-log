@@ -496,7 +496,8 @@ function fieldHtml(f){
   const lab = `<label class="t" for="${id}">${esc(t(f.label || f.k))}${f.req ? '<em>*</em>' : ''}</label>`;
   const ph = f.ph ? ` placeholder="${esc(t(f.ph))}"` : '';
   let ctl = '';
-  if (f.t === 'text' || f.t === 'date' || f.t === 'time') ctl = `<input id="${id}" type="${f.t}"${ph}>`;
+  if (f.t === 'date') ctl = `<input id="${id}" type="date" min="${DATE_MIN}" max="${DATE_MAX}"${ph}>`;   // 設 max 後年份只能打 4 碼
+  else if (f.t === 'text' || f.t === 'time') ctl = `<input id="${id}" type="${f.t}"${ph}>`;
   else if (f.t === 'number') ctl = `<input id="${id}" type="number" inputmode="decimal" step="${f.step || 'any'}"${ph}>`;
   else if (f.t === 'combo') ctl = `<input id="${id}" list="dl-${f.list}" placeholder="選擇或輸入">`;
   else if (f.t === 'area') ctl = `<textarea id="${id}"${ph}></textarea>`;
@@ -594,22 +595,30 @@ function showStep(){
   $('nextBtn').textContent = t(step === SECTIONS.length - 1 ? (editId ? '儲存修改' : '送出') : '下一步');
   window.scrollTo(0, 0);
 }
+// 日期只收 2000–2099 年（避免打成五位數年份）
+const DATE_MIN = '2000-01-01', DATE_MAX = '2099-12-31';
+const badDate = v => !!v && !(/^\d{4}-\d{2}-\d{2}$/.test(v) && v >= DATE_MIN && v <= DATE_MAX);
 function missing(pages){
   const d = getData(); let first = null;
   pages.forEach(pi => SECTIONS[pi].fields.filter(f => f.t !== 'head').forEach(f => {
     const box = document.querySelector(`.f[data-k="${CSS.escape(f.k)}"]`);
-    const bad = !!(f.req && !d[f.k]);
+    const el = $('f_' + ALL.indexOf(f));
+    const bad = !!(f.req && !d[f.k]) || (f.t === 'date' && (badDate(d[f.k]) || (el.validity && el.validity.badInput)));
     box.classList.toggle('bad', bad);
     if (bad && first == null) first = pi;
   }));
   return first;
 }
+function dateMsg(){
+  const bad = DATA.some(f => f.t === 'date' && document.querySelector(`.f[data-k="${CSS.escape(f.k)}"]`).classList.contains('bad') && ($('f_' + ALL.indexOf(f)).value || $('f_' + ALL.indexOf(f)).validity.badInput));
+  return bad ? L('日期不對，年份請填 4 碼（2000–2099）', 'Check the date — the year should have 4 digits (2000–2099)') : '';
+}
 async function go(dir){
   if (dir < 0) { step = Math.max(0, step - 1); return showStep(); }
-  if (missing([step]) != null) return toast(L('請填完標 * 的欄位', 'Please fill in the fields marked *'));
+  if (missing([step]) != null) return toast(dateMsg() || L('請填完標 * 的欄位', 'Please fill in the fields marked *'));
   if (step < SECTIONS.length - 1) { step++; return showStep(); }
   const firstBad = missing(SECTIONS.map((_, i) => i));
-  if (firstBad != null) { step = firstBad; showStep(); return toast(L('還有必填欄位沒填', 'Some required fields are still empty')); }
+  if (firstBad != null) { step = firstBad; showStep(); return toast(dateMsg() || L('還有必填欄位沒填', 'Some required fields are still empty')); }
   await submit();
 }
 async function submit(){
