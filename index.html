@@ -890,7 +890,7 @@ async function exportPdf(r){
 }
 /* PDF 照片排版：每一列先在手機上用 canvas 拼成一張整頁寬的圖（同列等高、寬度照比例、不裁切不補白），
    PDF 裡只是一張張圖往下排，換頁只會發生在列與列之間。列的切法用動態規劃找最接近目標高度的分法。 */
-const PDF_W = 680, PDF_GAP = 6, PDF_BIG_W = 440;          // 版面寬、照片間距、RT60 截圖寬
+const PDF_W = 680, PDF_GAP = 6, PDF_BIG_W = 680;          // 版面寬、照片間距、RT60 截圖寬（整頁寬）
 const PAGE_AVAIL = 990;                                     // 一頁可放照片的高度（版面座標，留了安全邊距）
 const ROW_VENUE = {base: 210, per: 4}, ROW_ROUTE = {base: 260, per: 3};
 function loadImg(url){ return new Promise(res => { const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = url; }); }
@@ -933,7 +933,7 @@ async function layoutPhotos(groups){
   const load = async g => (await Promise.all(g.urls.map(loadImg))).filter(Boolean);
   const big = groups.find(g => g.big), route = groups.find(g => g.k === '上下樓提示照片');
   const bigImg = big ? (await load(big))[0] : null;
-  const bigW = route ? PDF_BIG_W : PDF_W;                                           // 沒有上下樓照片時 RT60 用整頁寬
+  const bigW = PDF_W;                                                               // RT60 截圖固定整頁寬（Chris 指定）
   const bigH = bigImg ? bigW * bigImg.height / bigImg.width + 50 : 0;             // RT60 截圖＋標題
   const noteH = route && route.note ? Math.ceil(route.note.length / 40) * 22 + 10 : 0;
   return Promise.all(groups.map(async g => {
@@ -1168,7 +1168,7 @@ function galIdx(){ const g = $('gal'); return Math.round(g.scrollLeft / (g.clien
 function galCount(){ const n = $('gal').children.length; $('zc').textContent = n > 1 ? `${galIdx() + 1} / ${n}` : ''; }
 function galGo(d){ const g = $('gal'); g.scrollTo({left: (galIdx() + d) * g.clientWidth, behavior: 'smooth'}); }
 // 使用說明：圖片打開時才載入，平常不拖慢網頁
-const GUIDE_BASE = '', GUIDE_V = 'e79cdc8b';
+const GUIDE_BASE = '', GUIDE_V = '2a7c0ba3';
 function openHelp(){
   const sfx = LANG === 'en' ? '_en' : '';
   [1, 2].forEach(n => { const i = $('guide' + n); i.src = GUIDE_BASE + `guide${n}${sfx}.png?v=` + GUIDE_V; i.alt = t('使用說明') + ' ' + n; });
