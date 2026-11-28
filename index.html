@@ -394,6 +394,7 @@ const MOCK = (() => {
     listRecords: c => auth(c) ? wait(db.map(r => ({...r, text:Object.values(r).join(' ')}))) : fail('授權碼不正確'),
     getRecord: (c, id) => auth(c) ? wait({...db.find(r => r.ID === id)}) : fail('授權碼不正確'),
     getPhoto: (c, id) => wait(photos[id] || ''),
+    getPhotos: (c, ids) => wait(ids.map(id => photos[id] || '')),
     uploadFile: (b64, n) => { const id = 'mockf' + Math.random().toString(36).slice(2, 12); photos[id] = {name: n, b64}; return wait(id); },
     getFile: (c, id) => auth(c) ? wait({name: photos[id].name, b64: photos[id].b64}) : fail('授權碼不正確'),
     getSuggestions: () => { const values = {}, pairs = {};
@@ -839,7 +840,22 @@ async function downloadFile(id){
 
 /* ============ 輸出 PDF ============ */
 let lastSaved = null;
-const photoCache = {};
+const photoCache = {}, photoPending = {};
+// 照片一次跟後端要 4 張（每次呼叫本身就要 2–3 秒），同一張不重複抓；紀錄頁和輸出 PDF 共用
+async function loadPhotos(ids, onLoad){
+  const need = [...new Set(ids)].filter(id => !photoCache[id] && !photoPending[id]);
+  for (let i = 0; i < need.length; i += 4) {
+    const chunk = need.slice(i, i + 4);
+    const p = call('getPhotos', code(), chunk)
+      .then(arr => chunk.forEach((id, j) => { if (arr[j]) photoCache[id] = arr[j]; }))
+      .catch(() => {})
+      .finally(() => chunk.forEach(id => delete photoPending[id]));
+    chunk.forEach(id => photoPending[id] = p);
+  }
+  const waits = [...new Set(ids.map(id => photoPending[id]).filter(Boolean))];
+  ids.filter(id => photoCache[id]).forEach(id => onLoad && onLoad(id));
+  await Promise.all(waits.map(w => w.then(() => ids.forEach(id => { if (photoCache[id] && onLoad) onLoad(id); }))));
+}
 
 async function exportPdf(r){
   if (!r) return;
@@ -847,10 +863,10 @@ async function exportPdf(r){
   genMsg();
   try {
     // 還沒載入的照片同時抓 4 張
-    const need = PHOTO_FIELDS.flatMap(f => splitIds(r[f.k])).filter(id => !photoCache[id]);
-    if (need.length && code()) { let n = 0;
-      await pool(need, 4, async id => { try { photoCache[id] = await call('getPhoto', code(), id); } catch (e) {}
-        showSheet(`<p class="muted">${L(`正在抓照片 ${++n}/${need.length}…`, `Loading photos ${n}/${need.length}…`)}</p>`); });
+    const all = PHOTO_FIELDS.flatMap(f => splitIds(r[f.k]));
+    if (all.some(id => !photoCache[id]) && code()) {
+      const done = new Set(), msg = () => showSheet(`<p class="muted">${L(`正在抓照片 ${done.size}/${all.length}…`, `Loading photos ${done.size}/${all.length}…`)}</p>`);
+      msg(); await loadPhotos(all, id => { if (!done.has(id)) { done.add(id); msg(); } });
       genMsg(); }
     const groups = [];
     for (const f of PHOTO_FIELDS) {
@@ -1080,9 +1096,9 @@ function renderRecord(r){
       <button class="btn" onclick="exportPdf(current)">${t('輸出 PDF')}</button>
       <button class="btn pri" onclick="startEdit()">${L('修改這筆紀錄', 'Edit this record')}</button>
     </div>`;
-  dv.querySelectorAll('[data-p]').forEach(async el => {
-    try { const url = photoCache[el.dataset.p] || await call('getPhoto', code(), el.dataset.p); if (url) photoCache[el.dataset.p] = url; if (url) el.innerHTML = `<img src="${url}" onclick="zoom(this)" alt="">`; } catch (e) {}
-  });
+  const els = [...dv.querySelectorAll('[data-p]')];
+  loadPhotos(els.map(el => el.dataset.p), id => els.filter(el => el.dataset.p === id && !el.firstChild)
+    .forEach(el => el.innerHTML = `<img src="${photoCache[id]}" onclick="zoom(this)" alt="">`));
 }
 function backToList(){ $('detailView').classList.add('hide'); openSearch(); }
 function backFromRecord(){ venueOpen ? openVenue(venueOpen) : backToList(); }
