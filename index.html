@@ -855,7 +855,7 @@ async function exportPdf(r){
     const groups = [];
     for (const f of PHOTO_FIELDS) {
       const urls = splitIds(r[f.k]).map(id => photoCache[id]).filter(Boolean);
-      if (urls.length) groups.push({k: f.k, title: t(f.label || f.k), urls, big: !!f.big, cols: f.max <= 3 ? f.max : 0, note: f.note ? r[f.note] || '' : ''});
+      if (urls.length) groups.push({k: f.k, title: t(f.label || f.k), urls, big: !!f.big,  note: f.note ? r[f.note] || '' : ''});
     }
     const html = reportHtml(r, await layoutPhotos(groups));
     const name = `${r['場館'] || L('場地', 'Venue')}_${r['演出日期'] || ''}_${L('場館筆記', 'Venue Notes')}.pdf`.replace(/[\\/:*?"<>|]/g, '_');
@@ -873,7 +873,7 @@ async function exportPdf(r){
   } catch (e) { showSheet(`<p class="msg">${esc(e.message)}</p>`); }
 }
 // PDF 用：每張照片放進同樣大小的 4:3 白底框（直的左右補白、不裁切），直橫混排也不會一列高一列低
-const PDF_BOX = [1200, 900], PDF_COLS = 2;   // PDF 照片一列幾張
+const PDF_BOX = [1200, 900], PDF_COLS = 2, PDF_BIG_W = 440;   // PDF 照片一列幾張；RT60 截圖寬度（整頁約 680）
 function boxPhoto(url){
   return new Promise(res => {
     const im = new Image();
@@ -916,7 +916,7 @@ function reportHtml(r, groups){
   const block = g => {
     const rows = [];
     const n = g.cols || PDF_COLS, w = Math.floor(680 / n) - 6;
-    if (g.big) g.urls.forEach(u => rows.push(`<tr><td colspan="${n}" class="big"><img src="${u}" width="680"></td></tr>`));   // 截圖放大到整頁寬
+    if (g.big) g.urls.forEach(u => rows.push(`<tr><td colspan="${n}" class="big" align="center"><img src="${u}" width="${PDF_BIG_W}"></td></tr>`));   // RT60 截圖：約 2/3 頁寬、置中
     else for (let i = 0; i < g.urls.length; i += n) {
       rows.push(`<tr>${Array.from({length: n}, (_, j) => g.urls[i + j]).map(u => `<td style="width:${(100 / n).toFixed(1)}%">${u ? `<img src="${u}" width="${w}">` : ''}</td>`).join('')}</tr>`);
     }
@@ -939,7 +939,7 @@ function reportHtml(r, groups){
     table{width:100%;border-collapse:collapse}
     td{padding:5px 6px;vertical-align:top;border-bottom:1px solid #e5e5e5}
     td.k{width:28%;color:#666;font-size:10pt} td.v{white-space:pre-wrap}
-    table.ph{table-layout:fixed} table.ph td{border:0;padding:3px} table.ph td.big{width:100%} table.ph img{width:100%;height:auto}
+    table.ph{table-layout:fixed} table.ph td{border:0;padding:3px} table.ph td.big{width:100%;text-align:center} table.ph td.big img{width:${PDF_BIG_W}px} table.ph img{width:100%;height:auto}
     .note{margin:4px 4px 0;white-space:pre-wrap}
     .newpage{page-break-before:always;break-before:page}
     td{padding:3px 6px} td.k,td.v{font-size:10pt} h2{margin:14px 0 3px}
@@ -1105,7 +1105,7 @@ function galIdx(){ const g = $('gal'); return Math.round(g.scrollLeft / (g.clien
 function galCount(){ const n = $('gal').children.length; $('zc').textContent = n > 1 ? `${galIdx() + 1} / ${n}` : ''; }
 function galGo(d){ const g = $('gal'); g.scrollTo({left: (galIdx() + d) * g.clientWidth, behavior: 'smooth'}); }
 // 使用說明：圖片打開時才載入，平常不拖慢網頁
-const GUIDE_BASE = '', GUIDE_V = 'f214b4f3';
+const GUIDE_BASE = '', GUIDE_V = '61de58a3';
 function openHelp(){
   const sfx = LANG === 'en' ? '_en' : '';
   [1, 2].forEach(n => { const i = $('guide' + n); i.src = GUIDE_BASE + `guide${n}${sfx}.png?v=` + GUIDE_V; i.alt = t('使用說明') + ' ' + n; });
