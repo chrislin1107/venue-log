@@ -142,6 +142,11 @@ input:focus,textarea:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(-
 .item .m{font-size:13px;color:var(--sub);margin-top:3px}
 .tag{display:inline-block;font-size:12px;border-radius:6px;padding:1px 8px;margin-left:8px;
   background:var(--accent-soft);color:var(--accent);vertical-align:2px;font-weight:600}
+.tag.pend{background:#fde7c7;color:#9a5b00}
+.pendbox{border:1.5px solid #e9a23b;background:#fff7ea;color:#5a3a00}
+.pendbox p{margin:0 0 10px;font-size:14px}
+@media (prefers-color-scheme: dark){ .tag.pend{background:#4a3410;color:#ffc56b} .pendbox{background:#2a2010;color:#f3d9a8;border-color:#a8721f} }
+.hp{position:absolute;left:-9999px;top:0;width:1px;height:1px;opacity:0}
 dl{margin:0} dt{font-size:12px;color:var(--sub);margin-top:12px} dd{margin:2px 0 0;white-space:pre-wrap;word-break:break-word}
 .sec h3{font-size:14px;margin:0 0 2px;letter-spacing:.08em;color:var(--accent)}
 .muted{color:var(--sub);font-size:14px}
@@ -180,10 +185,13 @@ dl{margin:0} dt{font-size:12px;color:var(--sub);margin-top:12px} dd{margin:2px 0
     <div class="steps" id="steps"></div>
     <div class="stepname" id="stepname"></div>
     <form id="form" onsubmit="return false"></form>
+    <!-- 擋自動程式：人看不到這格，有填的就是機器 -->
+    <input id="hpIn" class="hp" name="x_hp_note" tabindex="-1" autocomplete="off" aria-hidden="true">
     <div id="done" class="center hide">
       <div class="big">✓</div>
       <h2 id="doneTitle">送出成功</h2>
       <p class="venue" id="doneVenue"></p>
+      <p class="card pendbox hide" id="donePending" style="max-width:360px;margin:0 auto 14px;font-size:14px" data-t="這筆會先由管理員審核，通過後才會出現在查詢裡。">這筆會先由管理員審核，通過後才會出現在查詢裡。</p>
       <p class="muted" style="margin-top:0"><span data-t="謝謝你留下這份紀錄，下一組人會用得到。">謝謝你留下這份紀錄，下一組人會用得到。</span><br><span data-t="紀錄編號">紀錄編號</span> <b id="doneId"></b></p>
       <div style="display:flex;gap:10px;max-width:360px;margin:22px auto 0">
         <button class="btn" onclick="exportPdf(lastSaved)" data-t="輸出 PDF">輸出 PDF</button>
@@ -293,12 +301,14 @@ const tv = v => !v ? (v ?? '') : LANG !== 'en' ? String(v).split('、').map(x =>
 const ERR = [['授權碼錯太多次', 'Too many wrong codes. Try again in a few minutes.'], ['授權碼不正確', 'Access code is wrong or disabled.'],
   ['連不上伺服器', "Can't reach the server. Check your connection."], ['找不到這筆紀錄', 'Record not found.'], ['照片太大', 'Photo is too large or empty.'],
   ['檔案是空的或超過', 'File is empty or over 30 MB.'], ['這種檔案類型不能上傳', "This file type can't be uploaded."], ['內容是空的或太大', 'Content is empty or too large.'],
-  ['缺少必填', 'Required fields are missing.']];
+  ['缺少必填', 'Required fields are missing.'], ['請填真實的名字', 'Please enter your real name.'], ['場館名稱看起來不對', "The venue name doesn't look right."],
+  ['內容太少', 'Too little content: add at least one photo, or write a few sentences in "Notes for next time" or "Venue description".'],
+  ['送出太多次了', 'Too many submissions. Please try again in an hour.'], ['只有管理員', 'Only admins can do this.']];
 const tErr = m => LANG === 'en' ? ((ERR.find(([z]) => String(m).startsWith(z)) || [])[1] || m) : m;
 const STEP_EN = ['Basics', 'Conditions', 'Issues'];   // 步驟列空間小，英文用短的
 const EN = {
   '場館筆記':'Venue Notes', '填寫':'Fill in', '查詢／修改':'Search / Edit', '正在修改':'Editing', '取消修改':'Cancel edit',
-  '已恢復上次還沒送出的內容':'Restored your unsent draft', '清空重填':'Clear & restart', '送出成功':'Submitted', '修改完成':'Changes saved',
+  '已恢復上次還沒送出的內容':'Restored your unsent draft', '清空重填':'Clear & restart', '送出成功':'Submitted', '這筆會先由管理員審核，通過後才會出現在查詢裡。':'An admin will review this record before it shows up in search.', '修改完成':'Changes saved',
   '謝謝你留下這份紀錄，下一組人會用得到。':'Thanks for the notes — the next crew will need them.', '紀錄編號':'Record ID',
   '輸出 PDF':'Export PDF', '再填一筆':'New record', '輸入授權碼':'Enter access code',
   '查詢和修改紀錄需要授權碼，請聯繫 ':'Searching and editing records needs a personal access code. Email ', ' 索取。':' to get one.',
@@ -392,7 +402,9 @@ const MOCK = (() => {
   const auth = c => codes[String(c||'').trim().toUpperCase()];
   return {
     uploadPhoto: (b64) => { const id = 'mock' + Math.random().toString(36).slice(2, 14); photos[id] = 'data:image/jpeg;base64,' + b64; return wait(id); },
-    submitRecord: (d, p) => { const id = 'R' + Date.now().toString().slice(-10); db.push({...d, ID:id, 照片:p.join(','), 建立時間:'剛剛', 最後修改時間:'剛剛', 最後修改人:d['填寫人']}); return wait(id); },
+    submitRecord: (d, p, c) => { const id = 'R' + Date.now().toString().slice(-10), pending = !auth(c); db.push({...d, ID:id, 照片:p.join(','), 建立時間:'剛剛', 最後修改時間:'剛剛', 最後修改人:d['填寫人'], 狀態: pending ? '待審核' : ''}); return wait({id, pending}); },
+    approveRecord: (c, id) => { db.find(r => r.ID === id).狀態 = ''; return wait(id); },
+    rejectRecord: (c, id) => { db.splice(db.findIndex(r => r.ID === id), 1); return wait(id); },
     checkCode: c => auth(c) ? wait(auth(c)) : fail('授權碼不正確或已停用（展示版請用 DEMO2026）'),
     listRecords: c => auth(c) ? wait(db.map(r => ({...r, text:Object.values(r).join(' ')}))) : fail('授權碼不正確'),
     getRecord: (c, id) => auth(c) ? wait({...db.find(r => r.ID === id)}) : fail('授權碼不正確'),
@@ -629,7 +641,20 @@ async function go(dir){
   if (step < SECTIONS.length - 1) { step++; return showStep(); }
   const firstBad = missing(SECTIONS.map((_, i) => i));
   if (firstBad != null) { step = firstBad; showStep(); return toast(dateMsg() || L('還有必填欄位沒填', 'Some required fields are still empty')); }
+  if (!editId) { const q = qualityMsg(); if (q) return toast(q); }
   await submit();
+}
+// 跟後端 checkQuality_ 同一套規則，送出前先在網頁擋，不用等上傳完才被退
+const CONTENT_KEYS = ['下次要注意', '場地說明', '遇到的問題與處理', '問題反射面', '與模擬差異', '演出如何上下樓'];
+const junkText = v => { v = String(v || '').replace(/\s/g, ''); return v.length < 2 || /^[\d\p{P}\p{S}_]+$/u.test(v) || /^(.)\1{2,}$/.test(v); };
+function qualityMsg(){
+  const d = getData();
+  if (junkText(d['填寫人'])) return tErr('請填真實的名字（填寫人）');
+  if (junkText(d['場館'])) return tErr('場館名稱看起來不對');
+  const nPhotos = Object.values(photoSets).reduce((a, l) => a + (l || []).length, 0);
+  const text = CONTENT_KEYS.map(k => d[k] || '').join('').replace(/\s/g, '');
+  if (!nPhotos && text.length < 10) return tErr('內容太少：請至少放一張照片，或在「下次要注意」「場地說明」等欄位多寫幾句');
+  return '';
 }
 async function submit(){
   const btn = $('nextBtn'); btn.disabled = true;
@@ -658,13 +683,15 @@ async function submit(){
     }
     btn.textContent = L('儲存中…', 'Saving…');
     store.set('who', d['填寫人']);
-    const id = editId ? await call('updateRecord', code(), editId, d, ids) : await call('submitRecord', d, ids);
+    const res = editId ? await call('updateRecord', code(), editId, d, ids) : await call('submitRecord', d, ids, code() || '', $('hpIn').value);
+    const id = res && typeof res === 'object' ? res.id : res, pending = !!(res && res.pending);
+    $('donePending').classList.toggle('hide', !pending);
     $('doneTitle').dataset.k = editId ? '修改完成' : '送出成功'; $('doneTitle').textContent = t($('doneTitle').dataset.k);
     $('doneId').textContent = id;
     $('doneVenue').textContent = [d['場館'], d['演出日期']].filter(Boolean).join('　');
     lastSaved = {...d, ID: id, '照片': ids.join(',')};
     remember(d); venueOpen = null;
-    if (d['場館'] && !editId) { pubSugg.counts = pubSugg.counts || {}; pubSugg.counts[d['場館']] = (pubSugg.counts[d['場館']] || 0) + 1; }
+    if (d['場館'] && !editId && !pending) { pubSugg.counts = pubSugg.counts || {}; pubSugg.counts[d['場館']] = (pubSugg.counts[d['場館']] || 0) + 1; }
     editId = null; records = null; store.set('draft', null); clearTimeout(photoDraftT); photoDraft.clear();
     $('detailView').classList.add('hide');
     $('done').classList.remove('hide'); $('editBanner').classList.add('hide'); $('draftBanner').classList.add('hide');
@@ -1102,7 +1129,7 @@ function renderList(){
   $('brandFilter').innerHTML = brands.map(b => `<button type="button" class="${b === brand ? 'on' : ''}" onclick="brand='${b}';renderList()">${esc(b === '全部' ? L('全部', 'All') : t(b))}</button>`).join('');
   const q = $('q').value.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const rows = (records || []).filter(r => (brand === '全部' || (brand === '其他' ? String(r['系統品牌']).startsWith('其他') : r['系統品牌'] === brand)) && q.every(w => r.text.toLowerCase().includes(w)))
-    .sort((a, b) => String(b['演出日期']).localeCompare(String(a['演出日期'])));
+    .sort((a, b) => isPend(b) - isPend(a) || String(b['演出日期']).localeCompare(String(a['演出日期'])));
   if (mode === 'venue') {
     const g = {};
     rows.forEach(r => (g[r['場館']] = g[r['場館']] || []).push(r));
@@ -1117,11 +1144,22 @@ function renderList(){
   $('list').onclick = null;
   $('count').textContent = L(`共 ${rows.length} 筆`, `${rows.length} record${rows.length === 1 ? '' : 's'}`);
   $('list').innerHTML = rows.map(r => `<a class="item" data-id="${esc(r.ID)}" onclick="openRecord(this.dataset.id)">
-    <div class="v">${esc(r['場館'])}<span class="tag">${esc(tv(r['系統品牌']))}</span></div>
+    <div class="v">${esc(r['場館'])}${isPend(r) ? `<span class="tag pend">${L('待審核', 'Pending')}</span>` : ''}<span class="tag">${esc(tv(r['系統品牌']))}</span></div>
     <div class="m">${esc(r['城市'])} · ${esc(r['演出日期'])} · ${esc(r['藝人／專案'])}</div>
     <div class="m">${L(esc(r['填寫人']) + ' 填寫', 'By ' + esc(r['填寫人']))}</div></a>`).join('') || `<p class="muted">${L('沒有符合的紀錄', 'No matching records')}</p>`;
 }
 let current = null, detailKind = '';
+const isPend = r => r && r['狀態'] === '待審核';
+// 管理員審核：通過就公開；刪除會把整列搬到試算表的「已刪除」分頁
+async function review(ok){
+  const r = current; if (!r) return;
+  if (!ok && !confirm(L(`確定刪除「${r['場館']}」這筆？（會搬到試算表的「已刪除」分頁，要救回來還找得到）`, `Delete this record for "${r['場館']}"? (It moves to the "已刪除" sheet and can still be recovered.)`))) return;
+  try {
+    await call(ok ? 'approveRecord' : 'rejectRecord', code(), r.ID);
+    toast(ok ? L('已通過，大家查得到了', 'Approved — now visible to everyone') : L('已刪除', 'Deleted'));
+    records = null; venueOpen = null; current = null; backToList();
+  } catch (e) { isAuthErr(e.message) ? kick(e.message) : toast(e.message); }
+}
 async function openRecord(id){
   $('listView').classList.add('hide');
   const dv = $('detailView'); dv.classList.remove('hide'); dv.innerHTML = `<p class="muted">${L('載入中…', 'Loading…')}</p>`;
@@ -1140,6 +1178,8 @@ function renderRecord(r){
   dv.innerHTML = `<button class="back" onclick="backFromRecord()">‹ ${venueOpen ? L('回場館', 'Back to venue') : L('回列表', 'Back to list')}</button>
     <h2 style="margin-bottom:2px">${esc(r['場館'])}</h2>
     <p class="muted" style="margin:0 0 14px">${esc(r['城市'])} · ${esc(r['演出日期'])} · ${esc(r['藝人／專案'])}</p>
+    ${isPend(r) ? `<div class="card pendbox"><p>${L('這筆沒用授權碼送出，正在等審核，只有管理員看得到。', 'Submitted without an access code. Waiting for review; only admins can see it.')}</p>
+      <div style="display:flex;gap:10px"><button class="btn" onclick="review(false)">${L('刪除', 'Delete')}</button><button class="btn pri" onclick="review(true)">${L('通過', 'Approve')}</button></div></div>` : ''}
     ${secs}
     ${PHOTO_FIELDS.map(f => { const ids = splitIds(r[f.k]); return ids.length ? `<div class="card sec"><h3>${esc(t(f.label || f.k))}</h3><div class="photos">${ids.map(p => `<div data-p="${esc(p)}"></div>`).join('')}</div></div>` : ''; }).join('')}
     ${FILE_FIELDS.map(f => { const fs = parseFiles(r[f.k]); return fs.length ? `<div class="card sec"><h3>${esc(t(f.k))}</h3><div class="filelist">${fs.map(x => `<div><span>${esc(x.n)}</span><b data-id="${esc(x.id)}" onclick="downloadFile(this.dataset.id)">${L('下載', 'Download')}</b></div>`).join('')}</div></div>` : ''; }).join('')}
