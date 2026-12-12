@@ -260,11 +260,11 @@ const SECTIONS = [
  {title:'場地狀況', fields:[
   {t:'head', k:'吊掛'},
   {k:'吊掛類型', t:'multi', opts:['屋頂鋼構','馬道','預埋吊點','地面立腿結構','地面堆疊'], hint:'可以多選。自己搭立腿、母架把喇叭吊起來（Ground support）選「地面立腿結構」，吊在場館屋頂上選「屋頂鋼構」。例如體育場主陣列用立腿、Delay 吊在雨棚或屋頂上，兩個都要選。'},
-  {k:'吊掛高度上限 (m)', t:'text', ph:'例：18.5，或「馬道下緣約 20 m」'},
+  {k:'吊掛高度上限 (m)', t:'text', soft:100, ph:'例：18.5，或「馬道下緣約 20 m」'},
   {k:'中心 Jumbotron', t:'chips', opts:['無','有']},
-  {k:'Jumbotron 底部離地高度 (m)', t:'text', when:['中心 Jumbotron','有'], ph:'例：22，或「收到頂約 28 m」'},
+  {k:'Jumbotron 底部離地高度 (m)', t:'text', when:['中心 Jumbotron','有'], soft:100, ph:'例：22，或「收到頂約 28 m」'},
   {t:'head', k:'聲學'},
-  {k:'RT60 (秒)', t:'text', ph:'例：2.4（中頻 500 Hz–1 kHz）'},
+  {k:'RT60 (秒)', t:'text', soft:20, ph:'例：2.4（中頻 500 Hz–1 kHz）'},
   {k:'RT60 截圖', t:'photos', max:1, big:1, btn:'上傳 RT60 截圖', hint:'有量測截圖就直接上傳一張，不用填秒數。再上傳會換掉原本那張。'},
   {k:'RT60 來源', t:'chips', opts:['實測','場館資料','估計']},
   {k:'高頻殘響', t:'chips', opts:['短','適中','偏長','很長']},
@@ -273,7 +273,7 @@ const SECTIONS = [
   {k:'與模擬差異', t:'chips', opts:['很接近','小差異','差很多']},
   {t:'head', k:'FOH'},
   {k:'FOH 位置', t:'chips', other:1, opts:['場地中央','偏一側','看台上','其他']},
-  {k:'FOH 距舞台 (m)', t:'text', ph:'例：32'},
+  {k:'FOH 距舞台 (m)', t:'text', soft:300, ph:'例：32'},
   {k:'場地說明', t:'area', ph:'這個場館本身的特性：反射在哪、跟模擬差在哪、吊掛或進場要注意的事…', hint:'寫場館本身的特性，換別的團來也一樣成立的事。這場遇到的狀況請寫在第 3 頁「遇到的問題與處理」。'},
   {t:'head', k:'上下樓'},
   {k:'演出如何上下樓', t:'area', ph:'簡述路線，例：走舞台後方左側樓梯；貨梯到 B1'},
@@ -531,7 +531,8 @@ function fieldHtml(f){
   else if (f.t === 'files') { const fi = FILE_FIELDS.indexOf(f);
     ctl = `<label class="addphoto">＋ ${L('加檔案', 'Add files')}<input type="file" multiple onchange="addFiles(this,${fi})"></label><div class="filelist" id="fl_${fi}"></div>`; }
   const tips = f.tips ? `<div class="tips">${L('建議拍：', 'Suggested shots:')}${f.tips.map(x => `<span>${esc(t(x))}</span>`).join('')}</div>` : '';
-  return `<div class="f${f.half ? ' half' : ''}" data-k="${esc(f.k)}">${lab}${tips}${ctl}${f.hint ? `<div class="hint">${esc(t(f.hint))}</div>` : ''}</div>`;
+  const warn = f.soft || f.t === 'date' ? `<div class="hint hide" id="${id}_w"></div>` : '';   // 軟性提醒，softCheck() 填字
+  return `<div class="f${f.half ? ' half' : ''}" data-k="${esc(f.k)}">${lab}${tips}${ctl}${warn}${f.hint ? `<div class="hint">${esc(t(f.hint))}</div>` : ''}</div>`;
 }
 function onFormClick(e){
   const b = e.target.closest('.chips button, .stars button');
@@ -605,6 +606,7 @@ function setData(d){
   });
   updateWhen();
   updateVenueCount();
+  softCheck();
 }
 function showStep(){
   const done = !$('done').classList.contains('hide');
@@ -620,6 +622,30 @@ function showStep(){
 // 日期只收 2000–2099 年（避免打成五位數年份）
 const DATE_MIN = '2000-01-01', DATE_MAX = '2099-12-31';
 const badDate = v => !!v && !(/^\d{4}-\d{2}-\d{2}$/.test(v) && v >= DATE_MIN && v <= DATE_MAX);
+// 軟性提醒（只在欄位下方提示，不標紅、不擋下一步或送出）：soft = 該欄合理上限（m 或秒）
+function numWarn(v, max){
+  v = String(v || '').replace(/[０-９．－]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0))   // 全形數字轉半形
+    .replace(/\d+(\.\d+)?\s*k?hz/gi, '').trim();   // 「2.4（500 Hz–1 kHz）」的頻率不算
+  if (!v) return '';
+  const m = v.match(/([-−]\s*)?(\d+(?:\.\d+)?)\s*(ft|feet|foot|呎|英尺|cm|公分|mm|ms|毫秒)?/i);
+  if (!m) return L('這欄通常要有數字', 'This field usually has a number');
+  const u = (m[3] || '').toLowerCase();
+  const n = +m[2] * (/^(ft|feet|foot|呎|英尺)$/.test(u) ? 0.3048 : /^(cm|公分)$/.test(u) ? 0.01 : /^(mm|ms|毫秒)$/.test(u) ? 0.001 : 1);
+  return m[1] || n > max ? L('這個數字看起來不太對，確定嗎？', 'This number looks off — are you sure?') : '';
+}
+function farDate(v){
+  if (!v || badDate(v)) return false;
+  const d = new Date(); d.setFullYear(d.getFullYear() + 2);
+  return v > `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+function softCheck(){
+  ALL.forEach((f, i) => {
+    const w = $('f_' + i + '_w'); if (!w) return;
+    const v = $('f_' + i).value.trim();
+    const msg = f.t === 'date' ? (farDate(v) ? L('日期離今天很遠，確定嗎？', 'That date is far from today — are you sure?') : '') : numWarn(v, f.soft);
+    w.textContent = msg; w.classList.toggle('hide', !msg);
+  });
+}
 function missing(pages){
   const d = getData(); let first = null;
   pages.forEach(pi => SECTIONS[pi].fields.filter(f => f.t !== 'head').forEach(f => {
@@ -645,14 +671,17 @@ async function go(dir){
   await submit();
 }
 // 跟後端 checkQuality_ 同一套規則，送出前先在網頁擋，不用等上傳完才被退
-const CONTENT_KEYS = ['下次要注意', '場地說明', '遇到的問題與處理', '問題反射面', '與模擬差異', '演出如何上下樓'];
+// 只算使用者自己打的字（選項標籤不算）；「問題反射面」只算「其他：」後面的補充文字
+// ※ 後端 Apps Script 的 checkQuality_ 仍含「問題反射面」「與模擬差異」，要另外改成同一套規則（後端不在這個 repo）
+const CONTENT_KEYS = ['下次要注意', '場地說明', '遇到的問題與處理', '演出如何上下樓'];
+const otherText = v => String(v || '').split('、').filter(x => x.startsWith('其他：')).map(x => x.slice(3)).join('');
 const junkText = v => { v = String(v || '').replace(/\s/g, ''); return v.length < 2 || /^[\d\p{P}\p{S}_]+$/u.test(v) || /^(.)\1{2,}$/.test(v); };
 function qualityMsg(){
   const d = getData();
   if (junkText(d['填寫人'])) return tErr('請填真實的名字（填寫人）');
   if (junkText(d['場館'])) return tErr('場館名稱看起來不對');
   const nPhotos = Object.values(photoSets).reduce((a, l) => a + (l || []).length, 0);
-  const text = CONTENT_KEYS.map(k => d[k] || '').join('').replace(/\s/g, '');
+  const text = (CONTENT_KEYS.map(k => d[k] || '').join('') + otherText(d['問題反射面'])).replace(/\s/g, '');
   if (!nPhotos && text.length < 10) return tErr('內容太少：請至少放一張照片，或在「下次要注意」「場地說明」等欄位多寫幾句');
   return '';
 }
@@ -1289,6 +1318,7 @@ function setLang(l){
 $('steps').onclick = e => { const b = e.target.closest('[data-i]'); if (b) { step = +b.dataset.i; showStep(); } };
 $('form').addEventListener('click', onFormClick);
 $('form').addEventListener('input', saveDraft);
+$('form').addEventListener('input', softCheck);
 buildForm();
 applyLang();
 call('getSuggestions').then(x => { if (x) pubSugg = x; updateVenueCount(); }).catch(() => {});
