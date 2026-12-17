@@ -640,10 +640,10 @@ function addDate(i, v){
   box.appendChild(row);
   if (arguments.length < 2) saveDraft();
 }
-// 多天顯示得短一點：同年同月只寫日（2026-12-04、05、06）
+// 多天顯示得短一點：2026-12-18.19.22；跨月 2026-11-30.12-01；跨年寫完整
 function showDates(v){
   const ds = String(v || '').split('、').filter(Boolean);
-  return ds.map((x, j) => j && x.slice(0, 8) === ds[j - 1].slice(0, 8) ? x.slice(8) : j && x.slice(0, 5) === ds[j - 1].slice(0, 5) ? x.slice(5) : x).join('、');
+  return ds.map((x, j) => j && x.slice(0, 8) === ds[j - 1].slice(0, 8) ? x.slice(8) : j && x.slice(0, 5) === ds[j - 1].slice(0, 5) ? x.slice(5) : x).join('.');
 }
 const firstDate = v => String(v || '').split('、')[0];
 // 軟性提醒（只在欄位下方提示，不標紅、不擋下一步或送出）：soft = 該欄合理上限（m 或秒）
@@ -1073,7 +1073,7 @@ function reportHtml(r, groups){
   const logo = document.querySelector('.brand .l-dark').src;
   // 有照片的話，照片欄的文字說明（note）放到照片下面，表格裡就不重複
   const moved = new Set(PHOTO_FIELDS.filter(f => f.note && groups.some(g => g.k === f.k)).map(f => f.note));
-  const val = f => f.t === 'stars' ? '★'.repeat(+r[f.k]) + '☆'.repeat(5 - r[f.k]) : esc(tv(r[f.k]));
+  const val = f => f.t === 'stars' ? '★'.repeat(+r[f.k]) + '☆'.repeat(5 - r[f.k]) : f.t === 'date' ? esc(showDates(r[f.k])) : esc(tv(r[f.k]));
   // 每一節：短欄位一個表格，長文字（area）改成「小標在上、段落在下」，換頁只會在行與行之間斷開
   const shown = f => f.t !== 'photos' && f.t !== 'files' && r[f.k] && !moved.has(f.k);
   const cell = f => `<td class="k">${esc(t(f.label || f.k))}</td>`;
@@ -1226,7 +1226,7 @@ function renderRecord(r){
   const dv = $('detailView'); detailKind = 'rec';
   const secs = SECTIONS.map(s => {
     const rows = s.fields.filter(f => f.t !== 'photos' && f.t !== 'files' && f.t !== 'head' && r[f.k]).map(f =>
-      `<dt>${esc(t(f.label || f.k))}</dt><dd>${f.t === 'stars' ? '★'.repeat(+r[f.k]) + '☆'.repeat(5 - r[f.k]) : esc(tv(r[f.k]))}</dd>`).join('');
+      `<dt>${esc(t(f.label || f.k))}</dt><dd>${f.t === 'stars' ? '★'.repeat(+r[f.k]) + '☆'.repeat(5 - r[f.k]) : f.t === 'date' ? esc(showDates(r[f.k])) : esc(tv(r[f.k]))}</dd>`).join('');
     return rows ? `<div class="card sec"><h3>${esc(t(s.title))}</h3><dl>${rows}</dl></div>` : '';
   }).join('');
   dv.innerHTML = `<button class="back" onclick="backFromRecord()">‹ ${venueOpen ? L('回場館', 'Back to venue') : L('回列表', 'Back to list')}</button>
