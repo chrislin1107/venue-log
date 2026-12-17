@@ -61,6 +61,10 @@ h2{font-size:22px;margin:0 0 14px;letter-spacing:.02em}
 .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px 16px;margin-bottom:12px}
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:18px 12px}
 .f{grid-column:span 2;min-width:0;position:relative} .f.half{grid-column:span 1}
+.moredates .md{position:relative;margin-top:8px} .moredates .md input{width:100%}
+.moredates .md button{position:absolute;right:-7px;top:-7px;width:24px;height:24px;padding:0;border-radius:50%;border:1px solid var(--line);
+  background:var(--bg);color:var(--sub);font-size:14px;line-height:22px;cursor:pointer}
+.adddate{margin-top:8px;border:0;background:none;color:var(--accent);font:inherit;font-size:14px;font-weight:600;padding:2px 0;cursor:pointer}
 .sugg-box{position:absolute;left:0;right:0;background:#1b1b1f;border:1px solid var(--line2);border-radius:12px;z-index:8;
   max-height:264px;overflow:auto;box-shadow:0 12px 32px rgba(0,0,0,.7)}
 .sugg-box div{padding:12px 14px;cursor:pointer;border-bottom:1px solid var(--line)} .sugg-box div:last-child{border:0}
@@ -246,7 +250,7 @@ dl{margin:0} dt{font-size:12px;color:var(--sub);margin-top:12px} dd{margin:2px 0
 /* ============ 欄位設定（要加欄位改這裡就好） ============ */
 const SECTIONS = [
  {title:'基本資料', fields:[
-  {k:'演出日期', t:'date', req:1, half:1},
+  {k:'演出日期', t:'date', req:1, half:1, multi:1},   // 連演可以加多天，存成「2026-12-04、2026-12-05」
   {suggest:1, k:'填寫人', t:'text', req:1, half:1, remember:1},
   {suggest:1, k:'藝人／專案', t:'text', req:1, ph:'例：馬思唯 2026 巡迴'},
   {suggest:1, k:'場館', t:'text', req:1, ph:'例：光谷網球中心'},
@@ -518,7 +522,8 @@ function fieldHtml(f){
   const lab = `<label class="t" for="${id}">${esc(t(f.label || f.k))}${f.req ? '<em>*</em>' : ''}</label>`;
   const ph = f.ph ? ` placeholder="${esc(t(f.ph))}"` : '';
   let ctl = '';
-  if (f.t === 'date') ctl = `<input id="${id}" type="date" min="${DATE_MIN}" max="${DATE_MAX}"${ph}>`;   // 設 max 後年份只能打 4 碼
+  if (f.t === 'date') ctl = `<input id="${id}" type="date" min="${DATE_MIN}" max="${DATE_MAX}"${ph}>`   // 設 max 後年份只能打 4 碼
+    + (f.multi ? `<div class="moredates" id="${id}_more"></div><button type="button" class="adddate" onclick="addDate(${ALL.indexOf(f)})">＋ ${L('加一天', 'Add a day')}</button>` : '');
   else if (f.t === 'text' || f.t === 'time') ctl = `<input id="${id}" type="${f.t}"${ph}>`;
   else if (f.t === 'number') ctl = `<input id="${id}" type="number" inputmode="decimal" step="${f.step || 'any'}"${ph}>`;
   else if (f.t === 'combo') ctl = `<input id="${id}" list="dl-${f.list}" placeholder="選擇或輸入">`;
@@ -592,6 +597,7 @@ function getData(){
     if (f.when && !whenOk(f)) { d[f.k] = ''; return; }
     if (f.t === 'chips' || f.t === 'multi') d[f.k] = chipsValue(el);
     else if (f.t === 'stars') d[f.k] = el.dataset.val || '';
+    else if (f.t === 'date' && f.multi) d[f.k] = [...new Set([el.value, ...[...$(el.id + '_more').querySelectorAll('input')].map(x => x.value)].map(v => v.trim()).filter(Boolean))].sort().join('、');
     else d[f.k] = el.value.trim();
   });
   return d;
@@ -602,6 +608,7 @@ function setData(d){
     if (f.t === 'photos' || f.t === 'files' || f.t === 'head') return;
     if (f.t === 'chips' || f.t === 'multi') setChips(el, v);
     else if (f.t === 'stars') setStars(el, v);
+    else if (f.t === 'date' && f.multi) { const ds = String(v).split('、').filter(Boolean); el.value = ds[0] || ''; $(el.id + '_more').innerHTML = ''; ds.slice(1).forEach(x => addDate(i, x)); }
     else el.value = v;
   });
   updateWhen();
@@ -621,7 +628,24 @@ function showStep(){
 }
 // 日期只收 2000–2099 年（避免打成五位數年份）
 const DATE_MIN = '2000-01-01', DATE_MAX = '2099-12-31';
-const badDate = v => !!v && !(/^\d{4}-\d{2}-\d{2}$/.test(v) && v >= DATE_MIN && v <= DATE_MAX);
+const badDate = v => !!v && String(v).split('、').some(x => !(/^\d{4}-\d{2}-\d{2}$/.test(x) && x >= DATE_MIN && x <= DATE_MAX));
+// 演出日期多加一天：預設接在最後一天的隔天
+function addDate(i, v){
+  const box = $('f_' + i + '_more'), last = [$('f_' + i), ...box.querySelectorAll('input')].map(x => x.value).filter(Boolean).sort().pop();
+  if (v == null && last) { const d = new Date(last + 'T12:00:00'); d.setDate(d.getDate() + 1); v = d.toISOString().slice(0, 10); }
+  const row = document.createElement('div'); row.className = 'md';
+  row.innerHTML = `<input type="date" min="${DATE_MIN}" max="${DATE_MAX}"><button type="button" aria-label="${L('移除這天', 'Remove this day')}">×</button>`;
+  row.querySelector('input').value = v || '';
+  row.querySelector('button').onclick = () => { row.remove(); saveDraft(); };
+  box.appendChild(row);
+  if (arguments.length < 2) saveDraft();
+}
+// 多天顯示得短一點：同年同月只寫日（2026-12-04、05、06）
+function showDates(v){
+  const ds = String(v || '').split('、').filter(Boolean);
+  return ds.map((x, j) => j && x.slice(0, 8) === ds[j - 1].slice(0, 8) ? x.slice(8) : j && x.slice(0, 5) === ds[j - 1].slice(0, 5) ? x.slice(5) : x).join('、');
+}
+const firstDate = v => String(v || '').split('、')[0];
 // 軟性提醒（只在欄位下方提示，不標紅、不擋下一步或送出）：soft = 該欄合理上限（m 或秒）
 function numWarn(v, max){
   v = String(v || '').replace(/[０-９．－]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0))   // 全形數字轉半形
@@ -717,7 +741,7 @@ async function submit(){
     $('donePending').classList.toggle('hide', !pending);
     $('doneTitle').dataset.k = editId ? '修改完成' : '送出成功'; $('doneTitle').textContent = t($('doneTitle').dataset.k);
     $('doneId').textContent = id;
-    $('doneVenue').textContent = [d['場館'], d['演出日期']].filter(Boolean).join('　');
+    $('doneVenue').textContent = [d['場館'], showDates(d['演出日期'])].filter(Boolean).join('　');
     lastSaved = {...d, ID: id, '照片': ids.join(',')};
     remember(d); venueOpen = null;
     if (d['場館'] && !editId && !pending) { pubSugg.counts = pubSugg.counts || {}; pubSugg.counts[d['場館']] = (pubSugg.counts[d['場館']] || 0) + 1; }
@@ -933,7 +957,7 @@ async function exportPdf(r){
       if (urls.length) groups.push({k: f.k, title: t(f.label || f.k), urls, big: !!f.big,  note: f.note ? r[f.note] || '' : ''});
     }
     const html = reportHtml(r, await layoutPhotos(groups));
-    const name = `${r['場館'] || L('場地', 'Venue')}_${r['演出日期'] || ''}_${L('場館筆記', 'Venue Notes')}.pdf`.replace(/[\\/:*?"<>|]/g, '_');
+    const name = `${r['場館'] || L('場地', 'Venue')}_${firstDate(r['演出日期'])}_${L('場館筆記', 'Venue Notes')}.pdf`.replace(/[\\/:*?"<>|]/g, '_');
     if (!LIVE && !REMOTE) {
       showSheet(`<p class="muted" style="margin:0 0 8px">${L('展示版：這是 PDF 的內容預覽，正式版會直接產生 PDF 檔。', 'Demo: this is a preview of the PDF. The live version produces a PDF file.')}</p>
         <iframe id="pdfPreview" style="width:100%;height:60vh;border:1px solid var(--line);border-radius:8px;background:#fff"></iframe>`);
@@ -1098,7 +1122,7 @@ function reportHtml(r, groups){
   </style></head><body>
     <div class="top"><img src="${logo}" alt="AcoustiX"><span>${t('場館筆記')}</span></div>
     <h1>${esc(r['場館'])}</h1>
-    <p class="meta">${esc(r['城市'])} · ${esc(r['演出日期'])} · ${esc(r['藝人／專案'])}</p>
+    <p class="meta">${esc(r['城市'])} · ${esc(showDates(r['演出日期']))} · ${esc(r['藝人／專案'])}</p>
     <p class="foot">${L('編號', 'ID')} ${esc(r.ID || '')}　${L('填寫人', 'By')} ${esc(r['填寫人'])}${r['最後修改時間'] ? '　' + L('最後修改', 'Last edited') + ' ' + esc(r['最後修改時間']) : ''}</p>
     ${secs}
     ${ph}
@@ -1167,7 +1191,7 @@ function renderList(){
     $('count').textContent = L(`共 ${vs.length} 個場館`, `${vs.length} venue${vs.length === 1 ? '' : 's'}`);
     $('list').innerHTML = vs.map(([v, rs]) => `<a class="item" data-venue="${esc(v)}">
       <div class="v">${esc(v)}<span class="tag">${L(`${rs.length} 筆`, `${rs.length}`)}</span></div>
-      <div class="m">${esc(rs[0]['城市'])} · ${L('最近一筆', 'Latest')} ${esc(rs[0]['演出日期'])}</div></a>`).join('') || `<p class="muted">${L('沒有符合的場館', 'No matching venues')}</p>`;
+      <div class="m">${esc(rs[0]['城市'])} · ${L('最近一筆', 'Latest')} ${esc(showDates(rs[0]['演出日期']))}</div></a>`).join('') || `<p class="muted">${L('沒有符合的場館', 'No matching venues')}</p>`;
     $('list').onclick = e => { const a = e.target.closest('[data-venue]'); if (a) openVenue(a.dataset.venue); };
     return;
   }
@@ -1175,7 +1199,7 @@ function renderList(){
   $('count').textContent = L(`共 ${rows.length} 筆`, `${rows.length} record${rows.length === 1 ? '' : 's'}`);
   $('list').innerHTML = rows.map(r => `<a class="item" data-id="${esc(r.ID)}" onclick="openRecord(this.dataset.id)">
     <div class="v">${esc(r['場館'])}${isPend(r) ? `<span class="tag pend">${L('待審核', 'Pending')}</span>` : ''}<span class="tag">${esc(tv(r['系統品牌']))}</span></div>
-    <div class="m">${esc(r['城市'])} · ${esc(r['演出日期'])} · ${esc(r['藝人／專案'])}</div>
+    <div class="m">${esc(r['城市'])} · ${esc(showDates(r['演出日期']))} · ${esc(r['藝人／專案'])}</div>
     <div class="m">${L(esc(r['填寫人']) + ' 填寫', 'By ' + esc(r['填寫人']))}</div></a>`).join('') || `<p class="muted">${L('沒有符合的紀錄', 'No matching records')}</p>`;
 }
 let current = null, detailKind = '';
@@ -1207,7 +1231,7 @@ function renderRecord(r){
   }).join('');
   dv.innerHTML = `<button class="back" onclick="backFromRecord()">‹ ${venueOpen ? L('回場館', 'Back to venue') : L('回列表', 'Back to list')}</button>
     <h2 style="margin-bottom:2px">${esc(r['場館'])}</h2>
-    <p class="muted" style="margin:0 0 14px">${esc(r['城市'])} · ${esc(r['演出日期'])} · ${esc(r['藝人／專案'])}</p>
+    <p class="muted" style="margin:0 0 14px">${esc(r['城市'])} · ${esc(showDates(r['演出日期']))} · ${esc(r['藝人／專案'])}</p>
     ${isPend(r) ? `<div class="card pendbox"><p>${L('這筆沒用授權碼送出，正在等審核，只有管理員看得到。', 'Submitted without an access code. Waiting for review; only admins can see it.')}</p>
       <div style="display:flex;gap:10px"><button class="btn" onclick="review(false)">${L('刪除', 'Delete')}</button><button class="btn pri" onclick="review(true)">${L('通過', 'Approve')}</button></div></div>` : ''}
     ${secs}
@@ -1236,10 +1260,10 @@ function openVenue(v){
     <h2 style="margin-bottom:2px">${esc(v)}</h2>
     <p class="muted" style="margin:0 0 14px">${esc(rs[0] ? rs[0]['城市'] : '')} · ${L(`共 ${rs.length} 筆紀錄`, `${rs.length} record${rs.length === 1 ? '' : 's'}`)}${avg ? ` · ${L('平均好做程度', 'Avg. ease')} ${avg} ★` : ''}</p>
     ${notes.length ? `<div class="card sec"><h3>${L('歷次「下次要注意」', '"Notes for next time" from every visit')}</h3>${notes.map(r => `<div class="note">
-      <div class="m">${esc(r['演出日期'])} · ${esc(r['藝人／專案'])} · ${esc(r['填寫人'])}</div><div>${esc(r['下次要注意'])}</div></div>`).join('')}</div>` : ''}
+      <div class="m">${esc(showDates(r['演出日期']))} · ${esc(r['藝人／專案'])} · ${esc(r['填寫人'])}</div><div>${esc(r['下次要注意'])}</div></div>`).join('')}</div>` : ''}
     <h3 style="font-size:15px;margin:18px 0 8px">${L('各筆紀錄', 'Records')}</h3>
     ${rs.map(r => `<a class="item" data-id="${esc(r.ID)}" onclick="openRecord(this.dataset.id)">
-      <div class="v" style="font-size:16px">${esc(r['演出日期'])}<span class="tag">${esc(tv(r['系統品牌']))}</span></div>
+      <div class="v" style="font-size:16px">${esc(showDates(r['演出日期']))}<span class="tag">${esc(tv(r['系統品牌']))}</span></div>
       <div class="m">${esc(r['藝人／專案'])} · ${L(esc(r['填寫人']) + ' 填寫', 'by ' + esc(r['填寫人']))}</div></a>`).join('')}`;
 }
 function startEdit(){
