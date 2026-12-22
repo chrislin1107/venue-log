@@ -117,6 +117,7 @@ input:focus,textarea:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(-
 .photos.sortable i{display:block}
 .photos div.dragging{transform:scale(1.07);box-shadow:0 8px 24px rgba(0,0,0,.5);outline:2px solid var(--accent);z-index:2;opacity:.92}
 .photos.sorting img{cursor:grabbing}
+.photos .retry{width:100%;height:100%;border:1px dashed var(--line2);border-radius:inherit;background:var(--field);color:var(--sub);font:inherit;font-size:13px;cursor:pointer}
 .sorthint{font-size:13px;color:var(--muted);margin-top:6px}
 .addphoto{display:flex;align-items:center;justify-content:center;gap:8px;border:1.5px dashed var(--line2);background:var(--field);
   border-radius:12px;padding:18px;color:var(--accent);font-weight:600;cursor:pointer}
@@ -199,7 +200,7 @@ dl{margin:0} dt{font-size:12px;color:var(--sub);margin-top:12px} dd{margin:2px 0
       <p class="muted" style="margin-top:0"><span data-t="謝謝你留下這份紀錄，下一組人會用得到。">謝謝你留下這份紀錄，下一組人會用得到。</span><br><span data-t="紀錄編號">紀錄編號</span> <b id="doneId"></b></p>
       <div style="display:flex;gap:10px;max-width:360px;margin:22px auto 0">
         <button class="btn" onclick="exportPdf(lastSaved)" data-t="輸出 PDF">輸出 PDF</button>
-        <button class="btn pri" onclick="clearForm()" data-t="再填一筆">再填一筆</button>
+        <button class="btn pri" onclick="newForm()" data-t="再填一筆">再填一筆</button>
       </div>
     </div>
   </section>
@@ -300,14 +301,19 @@ let LANG = (() => { try { return localStorage.getItem('lang') || 'zh'; } catch (
 const L = (zh, en) => LANG === 'en' ? en : zh;          // 帶數字的句子直接寫兩種
 const t = s => (LANG === 'en' && s != null && EN[s] != null) ? EN[s] : s;   // 固定字串查表
 // 存的值（例如「後牆、其他：看台欄杆」）轉成目前語言顯示
-const tv = v => !v ? (v ?? '') : LANG !== 'en' ? String(v).split('、').map(x => RENAMED[x] || x).join('、') : String(v).split('、').map(x => RENAMED[x] || x).map(x => x.startsWith('其他：') ? 'Other: ' + x.slice(3) : t(x)).join(', ');
+// 「其他」一定排在最後，所以「其他：」後面整段都是使用者打的字（裡面可以有頓號）
+function splitOpts(v){
+  v = String(v || ''); const m = v.match(/(^|、)其他：/);
+  return m ? [...v.slice(0, m.index).split('、').filter(Boolean), v.slice(m.index + m[1].length)] : v.split('、').filter(Boolean);
+}
+const tv = v => !v ? (v ?? '') : LANG !== 'en' ? String(v).split('、').map(x => RENAMED[x] || x).join('、') : splitOpts(v).map(x => RENAMED[x] || x).map(x => x.startsWith('其他：') ? 'Other: ' + x.slice(3) : t(x)).join(', ');
 // 後端回來的錯誤訊息
 const ERR = [['授權碼錯太多次', 'Too many wrong codes. Try again in a few minutes.'], ['授權碼不正確', 'Access code is wrong or disabled.'],
   ['連不上伺服器', "Can't reach the server. Check your connection."], ['找不到這筆紀錄', 'Record not found.'], ['照片太大', 'Photo is too large or empty.'],
   ['檔案是空的或超過', 'File is empty or over 30 MB.'], ['這種檔案類型不能上傳', "This file type can't be uploaded."], ['內容是空的或太大', 'Content is empty or too large.'],
   ['缺少必填', 'Required fields are missing.'], ['請填真實的名字', 'Please enter your real name.'], ['場館名稱看起來不對', "The venue name doesn't look right."],
   ['內容太少', 'Too little content: add at least one photo, or write a few sentences in "Notes for next time" or "Venue description".'],
-  ['送出太多次了', 'Too many submissions. Please try again in an hour.'], ['只有管理員', 'Only admins can do this.']];
+  ['送出太多次了', 'Too many submissions. Please try again in an hour.'], ['只有管理員', 'Only admins can do this.'], ['上傳太多次了', 'Too many uploads. Please try again in an hour.']];
 const tErr = m => LANG === 'en' ? ((ERR.find(([z]) => String(m).startsWith(z)) || [])[1] || m) : m;
 const STEP_EN = ['Basics', 'Conditions', 'Issues'];   // 步驟列空間小，英文用短的
 const EN = {
@@ -385,7 +391,7 @@ const MOCK = (() => {
   const wait = v => new Promise(r => setTimeout(() => r(v), 250));
   const fail = m => new Promise((_, j) => setTimeout(() => j(new Error(m)), 250));
   const codes = {DEMO2026:'展示帳號'};
-  const photos = {};
+  const photos = {}, sent = {};
   const db = [
    {ID:'R261012-213005', 演出日期:'2026-10-12', 填寫人:'Chris', '藝人／專案':'馬思唯 2026 巡迴', 城市:'武漢', 場館:'光谷網球中心',
     場館類型:'體育館', 職位:'系統工程師', 系統品牌:'d&b', 演出形式:'單面台', 'RT60 (秒)':'2.6', 'RT60 來源':'實測', 吊掛類型:'屋頂鋼構', '吊掛高度上限 (m)':'18.5',
@@ -406,7 +412,7 @@ const MOCK = (() => {
   const auth = c => codes[String(c||'').trim().toUpperCase()];
   return {
     uploadPhoto: (b64) => { const id = 'mock' + Math.random().toString(36).slice(2, 14); photos[id] = 'data:image/jpeg;base64,' + b64; return wait(id); },
-    submitRecord: (d, p, c) => { const id = 'R' + Date.now().toString().slice(-10), pending = !auth(c); db.push({...d, ID:id, 照片:p.join(','), 建立時間:'剛剛', 最後修改時間:'剛剛', 最後修改人:d['填寫人'], 狀態: pending ? '待審核' : ''}); return wait({id, pending}); },
+    submitRecord: (d, p, c, hp, key) => { if (key && sent[key]) return wait(sent[key]); const id = 'R' + Date.now().toString().slice(-10), pending = !auth(c); db.push({...d, ID:id, 照片:p.join(','), 建立時間:'剛剛', 最後修改時間:'剛剛', 最後修改人:d['填寫人'], 狀態: pending ? '待審核' : ''}); return wait(sent[key] = {id, pending}); },
     approveRecord: (c, id) => { db.find(r => r.ID === id).狀態 = ''; return wait(id); },
     rejectRecord: (c, id) => { db.splice(db.findIndex(r => r.ID === id), 1); return wait(id); },
     checkCode: c => auth(c) ? wait(auth(c)) : fail('授權碼不正確或已停用（展示版請用 DEMO2026）'),
@@ -532,7 +538,7 @@ function fieldHtml(f){
     + (f.other ? `<input id="${id}_o" class="other hide" placeholder="${L('請填寫', 'Please specify')}" style="margin-top:8px">` : '');
   else if (f.t === 'stars') ctl = `<div class="stars" id="${id}">${[1,2,3,4,5].map(n => `<button type="button" data-v="${n}">★</button>`).join('')}</div>`;
   else if (f.t === 'photos') { const pi = PHOTO_FIELDS.indexOf(f);
-    ctl = `<label class="addphoto">＋ ${esc(t(f.btn) || L('加照片', 'Add photos'))}<input type="file" accept="image/*,.heic,.heif"${f.max === 1 ? '' : ' multiple'} onchange="addPhotos(this,${pi})"></label><div class="photos" id="ph_${pi}"></div><div class="sorthint hide" id="phh_${pi}">${L('長按照片拖曳，可以調整順序', 'Long-press and drag a photo to reorder')}</div>`; }
+    ctl = `<label class="addphoto">＋ ${esc(t(f.btn) || L('加照片', 'Add photos'))}<input type="file" accept="image/*,.heic,.heif"${f.max === 1 ? '' : ' multiple'} onchange="addPhotos(this,${pi})"></label><div class="sorthint hide" id="php_${pi}"></div><div class="photos" id="ph_${pi}"></div><div class="sorthint hide" id="phh_${pi}">${L('長按照片拖曳，可以調整順序', 'Long-press and drag a photo to reorder')}</div>`; }
   else if (f.t === 'files') { const fi = FILE_FIELDS.indexOf(f);
     ctl = `<label class="addphoto">＋ ${L('加檔案', 'Add files')}<input type="file" multiple onchange="addFiles(this,${fi})"></label><div class="filelist" id="fl_${fi}"></div>`; }
   const tips = f.tips ? `<div class="tips">${L('建議拍：', 'Suggested shots:')}${f.tips.map(x => `<span>${esc(t(x))}</span>`).join('')}</div>` : '';
@@ -580,7 +586,7 @@ function chipsValue(el){
 }
 const RENAMED = {'Ground support': '地面立腿結構'};   // 選項改過名字：舊紀錄的值照新名稱顯示
 function setChips(el, v){
-  const items = v ? v.split('、').map(x => RENAMED[x] || x) : [], o = $(el.id + '_o');
+  const items = splitOpts(v).map(x => RENAMED[x] || x), o = $(el.id + '_o');
   const other = items.find(s => s.startsWith('其他'));
   el.querySelectorAll('button').forEach(b => b.classList.toggle('on',
     b.dataset.v === '其他' ? !!other : items.includes(b.dataset.v)));
@@ -691,14 +697,14 @@ async function go(dir){
   if (step < SECTIONS.length - 1) { step++; return showStep(); }
   const firstBad = missing(SECTIONS.map((_, i) => i));
   if (firstBad != null) { step = firstBad; showStep(); return toast(dateMsg() || L('還有必填欄位沒填', 'Some required fields are still empty')); }
+  if (adding) return toast(L('照片或檔案還在處理，好了再送出', 'Photos or files are still being processed — please wait'));
   if (!editId) { const q = qualityMsg(); if (q) return toast(q); }
   await submit();
 }
 // 跟後端 checkQuality_ 同一套規則，送出前先在網頁擋，不用等上傳完才被退
 // 只算使用者自己打的字（選項標籤不算）；「問題反射面」只算「其他：」後面的補充文字
-// ※ 後端 Apps Script 的 checkQuality_ 仍含「問題反射面」「與模擬差異」，要另外改成同一套規則（後端不在這個 repo）
 const CONTENT_KEYS = ['下次要注意', '場地說明', '遇到的問題與處理', '演出如何上下樓'];
-const otherText = v => String(v || '').split('、').filter(x => x.startsWith('其他：')).map(x => x.slice(3)).join('');
+const otherText = v => splitOpts(v).filter(x => x.startsWith('其他：')).map(x => x.slice(3)).join('');
 const junkText = v => { v = String(v || '').replace(/\s/g, ''); return v.length < 2 || /^[\d\p{P}\p{S}_]+$/u.test(v) || /^(.)\1{2,}$/.test(v); };
 function qualityMsg(){
   const d = getData();
@@ -709,18 +715,33 @@ function qualityMsg(){
   if (!nPhotos && text.length < 10) return tErr('內容太少：請至少放一張照片，或在「下次要注意」「場地說明」等欄位多寫幾句');
   return '';
 }
+// 送出代號：同一份表單重送（例如斷線沒收到回應）時後端認得出來，不會變成兩筆
+function submitKey(){
+  let k = store.get('subkey', true);
+  if (!k) { k = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join(''); store.set('subkey', k, true); }
+  return k;
+}
+// 送出途中整頁先不能點，免得切去別筆、清空或改照片，存錯地方
+let sending = false;
+document.addEventListener('click', e => {
+  if (!sending) return;
+  e.preventDefault(); e.stopPropagation(); toast(L('正在送出，請等一下', 'Submitting — please wait'));
+}, true);
 async function submit(){
+  if (sending) return;
+  sending = true;
   const btn = $('nextBtn'); btn.disabled = true;
+  const target = editId, pSets = {...photoSets}, fSets = {...fileSets};   // 送出的對象和內容在這裡就定下來
   try {
     const d = getData();
     // 照片同時傳 3 張（解析度不變）；失敗的話已傳好的會留著，再按一次只補沒傳的
-    const todo = PHOTO_FIELDS.flatMap((f, pi) => (photoSets[pi] || []).filter(p => !p.id)); let n = 0, ids = [];
+    const todo = PHOTO_FIELDS.flatMap((f, pi) => (pSets[pi] || []).filter(p => !p.id)); let n = 0, ids = [];
     const upMsg = k => L(`上傳照片 ${k}/${todo.length}…`, `Uploading photos ${k}/${todo.length}…`);
     if (todo.length) btn.textContent = upMsg(0);
     await pool(todo, 3, async p => { p.id = await call('uploadPhoto', p.b64, 'photo'); delete p.b64; btn.textContent = upMsg(++n); });
     for (const [pi, f] of PHOTO_FIELDS.entries()) {
       const got = [];
-      for (const p of photoSets[pi] || []) {
+      for (const p of pSets[pi] || []) {
         if (p.url) photoCache[p.id] = p.url;
         got.push(p.id);
       }
@@ -728,31 +749,48 @@ async function submit(){
     }
     for (const [fi, f] of FILE_FIELDS.entries()) {
       const got = [];
-      for (const x of fileSets[fi] || []) {
+      for (const x of fSets[fi] || []) {
         if (!x.id) { btn.textContent = L(`上傳 ${x.n}…`, `Uploading ${x.n}…`); x.id = await call('uploadFile', x.b64, x.n); delete x.b64; }
         got.push({id: x.id, n: x.n});
       }
       d[f.k] = got.length ? JSON.stringify(got) : '';
     }
     btn.textContent = L('儲存中…', 'Saving…');
-    store.set('who', d['填寫人']);
-    const res = editId ? await call('updateRecord', code(), editId, d, ids) : await call('submitRecord', d, ids, code() || '', $('hpIn').value);
+    if (!target) store.set('who', d['填寫人']);   // 修改別人的紀錄時，不要把預設填寫人換成對方
+    const res = target ? await call('updateRecord', code(), target, d, ids) : await call('submitRecord', d, ids, code() || '', $('hpIn').value, submitKey());
     const id = res && typeof res === 'object' ? res.id : res, pending = !!(res && res.pending);
     $('donePending').classList.toggle('hide', !pending);
-    $('doneTitle').dataset.k = editId ? '修改完成' : '送出成功'; $('doneTitle').textContent = t($('doneTitle').dataset.k);
+    $('doneTitle').dataset.k = target ? '修改完成' : '送出成功'; $('doneTitle').textContent = t($('doneTitle').dataset.k);
     $('doneId').textContent = id;
     $('doneVenue').textContent = [d['場館'], showDates(d['演出日期'])].filter(Boolean).join('　');
     lastSaved = {...d, ID: id, '照片': ids.join(',')};
-    remember(d); venueOpen = null;
-    if (d['場館'] && !editId && !pending) { pubSugg.counts = pubSugg.counts || {}; pubSugg.counts[d['場館']] = (pubSugg.counts[d['場館']] || 0) + 1; }
-    editId = null; records = null; store.set('draft', null); clearTimeout(photoDraftT); photoDraft.clear();
+    remember(target ? {...d, '填寫人': ''} : d); venueOpen = null;
+    if (d['場館'] && !target && !pending) { pubSugg.counts = pubSugg.counts || {}; pubSugg.counts[d['場館']] = (pubSugg.counts[d['場館']] || 0) + 1; }
+    editId = null; records = null;
+    if (!target) { store.set('draft', null); store.set('subkey', null, true); clearTimeout(photoDraftT); photoDraft.clear(); }   // 修改別筆時，自己的草稿要留著
     $('detailView').classList.add('hide');
     $('done').classList.remove('hide'); $('editBanner').classList.add('hide'); $('draftBanner').classList.add('hide');
     showStep();
   } catch (e) { toast(e.message); }
-  finally { btn.disabled = false; if ($('done').classList.contains('hide')) showStep(); }
+  finally { sending = false; btn.disabled = false; if ($('done').classList.contains('hide')) showStep(); }
+}
+// 開始修改別筆之前，把填到一半的內容整份收起來；修改結束再放回去
+let stash = null;
+const isDone = () => !$('done').classList.contains('hide');
+function stashForm(){
+  if (editId || stash || isDone()) return;
+  stash = {d: getData(), photoSets, fileSets, step, banner: !$('draftBanner').classList.contains('hide')};
+}
+function newForm(){   // 離開修改／再填一筆：有收起來的就放回去，沒有就清空
+  if (!stash) return clearForm();
+  const s = stash; stash = null; editId = null;
+  document.querySelectorAll('.f.bad').forEach(x => x.classList.remove('bad'));
+  $('done').classList.add('hide'); $('editBanner').classList.add('hide'); $('draftBanner').classList.toggle('hide', !s.banner);
+  setData(s.d); photoSets = s.photoSets; fileSets = s.fileSets; renderPhotos(); renderFiles();
+  step = s.step; showStep();
 }
 function clearForm(){
+  store.set('subkey', null, true); clearTimeout(photoDraftT); photoDraft.clear();
   editId = null; photoSets = {}; renderPhotos(); fileSets = {}; renderFiles();
   setData({'填寫人': store.get('who') || ''});
   document.querySelectorAll('.f.bad').forEach(x => x.classList.remove('bad'));
@@ -760,20 +798,29 @@ function clearForm(){
   $('done').classList.add('hide'); $('editBanner').classList.add('hide'); $('draftBanner').classList.add('hide');
   step = 0; showStep();
 }
-function saveDraft(){ if (!editId) store.set('draft', JSON.stringify(getData())); }
+function saveDraft(){ if (!editId && !isDone()) store.set('draft', JSON.stringify(getData())); }
 
 /* 照片：在手機上先縮到長邊 1600、JPEG，上傳才快 */
+let adding = 0;   // 還有幾批照片／檔案在處理，處理完才能送出
 async function addPhotos(input, pi){
-  const list = photoSets[pi] = photoSets[pi] || [], max = PHOTO_FIELDS[pi].max || 20;
-  if (max === 1 && input.files.length) list.length = 0;   // 只能一張：新的換掉舊的
-  for (const file of input.files) {
-    if (list.length >= max) { toast(L(`最多 ${max} 張，多的沒有加進來`, `Up to ${max} photo${max > 1 ? 's' : ''} — the extras weren't added`)); break; }
-    try {
-      const url = await shrink(file);
-      list.push({url, b64: url.split(',')[1]});
-    } catch (e) { toast(isHeic(file) ? L('HEIC 照片轉換失敗，請改用 JPG 再傳', "Couldn't convert this HEIC photo — please upload a JPG") : L('有一張照片讀不了', "Couldn't read one of the photos")); }
-  }
-  input.value = ''; renderPhotos(pi);
+  const sets = photoSets, max = PHOTO_FIELDS[pi].max || 20, files = [...input.files];
+  const list = () => sets[pi] = sets[pi] || [];   // 處理途中可能拖曳排序過，每次都拿最新的清單
+  const prog = m => { const p = $('php_' + pi); p.textContent = m; p.classList.toggle('hide', !m); };
+  input.value = '';
+  if (max === 1 && files.length) list().length = 0;   // 只能一張：新的換掉舊的
+  adding++;
+  try {
+    for (const [i, file] of files.entries()) {
+      if (sets !== photoSets && !(stash && stash.photoSets === sets)) return;   // 表單已經清空了（收起來的草稿照樣加）
+      if (list().length >= max) { toast(L(`最多 ${max} 張，多的沒有加進來`, `Up to ${max} photo${max > 1 ? 's' : ''} — the extras weren't added`)); break; }
+      prog(L(`處理照片 ${i + 1}/${files.length}…`, `Processing photo ${i + 1}/${files.length}…`));
+      try {
+        const url = await shrink(file);
+        list().push({url, b64: url.split(',')[1]});
+        if (sets === photoSets) renderPhotos(pi);
+      } catch (e) { toast(isHeic(file) ? L('HEIC 照片轉換失敗，請改用 JPG 再傳', "Couldn't convert this HEIC photo — please upload a JPG") : L('有一張照片讀不了', "Couldn't read one of the photos")); }
+    }
+  } finally { adding--; prog(''); if (sets === photoSets) renderPhotos(pi); }
 }
 // iPhone 的 HEIC：Safari 讀得了，電腦的 Chrome／Edge 讀不了，讀不了時先用 heic-to 轉成 JPEG（用到才載入，約 3 MB）
 const isHeic = f => /image\/hei[cf]/i.test(f.type) || /\.hei[cf]$/i.test(f.name || '');
@@ -819,10 +866,11 @@ const photoDraft = {
 };
 let photoDraftT;
 function savePhotoDraft(){
-  if (editId) return;
+  if (editId || isDone()) return;
   clearTimeout(photoDraftT);
+  const cur = photoSets;   // 等一下才存，先記住是哪一份（期間可能換成別筆的照片）
   photoDraftT = setTimeout(() => {
-    const sets = PHOTO_FIELDS.map((f, pi) => (photoSets[pi] || []).map(p => ({id: p.id || null, b64: p.b64 || null, url: p.b64 ? null : p.url})));
+    const sets = PHOTO_FIELDS.map((f, pi) => (cur[pi] || []).map(p => ({id: p.id || null, b64: p.b64 || null, url: p.b64 ? null : p.url})));
     sets.some(x => x.length) ? photoDraft.save(sets) : photoDraft.clear();
   }, 300);
 }
@@ -836,6 +884,7 @@ async function restorePhotoDraft(){
 function renderPhotos(pi){
   if (pi == null) { PHOTO_FIELDS.forEach((_, i) => renderPhotos(i)); return; }
   const list = photoSets[pi] || [], box = $('ph_' + pi);
+  if (box.classList.contains('sorting')) return;   // 正在拖曳，放開時會重畫
   box.innerHTML = list.map((p, i) => `<div data-i="${i}">${p.url ? `<img src="${p.url}" draggable="false" onclick="dragJust || zoom(this)" alt="">` : ''}<b onclick="photoSets[${pi}].splice(${i},1);renderPhotos(${pi})">×</b><i>${i + 1}</i></div>`).join('');
   box.classList.toggle('sortable', list.length > 1);
   $('phh_' + pi).classList.toggle('hide', list.length < 2);
@@ -856,7 +905,7 @@ function sortable(box, pi){
     clearTimeout(timer); timer = null;
     if (!drag) return;
     const old = photoSets[pi];
-    photoSets[pi] = [...box.children].map(d => old[+d.dataset.i]);
+    photoSets[pi] = [...[...box.children].map(d => old[+d.dataset.i]), ...old.slice(box.children.length)];   // 拖曳期間新加、還沒畫出來的接在後面
     drag = null; box.classList.remove('sorting');
     dragJust = true; setTimeout(() => dragJust = false, 400);   // 放開後別誤觸放大
     renderPhotos(pi);
@@ -894,8 +943,9 @@ function parseFiles(v){
   } catch (e) { return []; }
 }
 async function addFiles(input, fi){
-  const f = FILE_FIELDS[fi], list = fileSets[fi] = fileSets[fi] || [];
-  for (const file of input.files) {
+  const f = FILE_FIELDS[fi], sets = fileSets, list = sets[fi] = sets[fi] || [];
+  adding++;
+  try { for (const file of input.files) {
     if (list.length >= f.max) { toast(L(`最多 ${f.max} 個檔案`, `Up to ${f.max} files`)); break; }
     if (BLOCKED.test(file.name)) { toast(L('這種檔案類型不能上傳：', "This file type can't be uploaded: ") + file.name); continue; }
     if (file.size > f.maxMB * 1048576) { toast(L(`${file.name} 超過 ${f.maxMB} MB，請改貼雲端連結`, `${file.name} is over ${f.maxMB} MB — paste a cloud link instead`)); continue; }
@@ -903,8 +953,7 @@ async function addFiles(input, fi){
       const b64 = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1] || ''); r.onerror = rej; r.readAsDataURL(file); });
       list.push({n: file.name, size: file.size, b64});
     } catch (e) { toast(L('讀不了這個檔案：', "Couldn't read this file: ") + file.name); }
-  }
-  input.value = ''; renderFiles(fi);
+  } } finally { adding--; input.value = ''; if (sets === fileSets) renderFiles(fi); }
 }
 function renderFiles(fi){
   if (fi == null) return FILE_FIELDS.forEach((_, i) => renderFiles(i));
@@ -940,8 +989,10 @@ async function loadPhotos(ids, onLoad){
   await Promise.all(waits.map(w => w.then(() => ids.forEach(id => { if (photoCache[id] && onLoad) onLoad(id); }))));
 }
 
-async function exportPdf(r){
+let pdfRec = null;
+async function exportPdf(r, partial){   // partial＝少幾張照片也照樣輸出
   if (!r) return;
+  pdfRec = r;
   const genMsg = () => showSheet(`<p class="muted">${L('正在產生 PDF…', 'Generating PDF…')}</p>`);
   genMsg();
   try {
@@ -951,6 +1002,10 @@ async function exportPdf(r){
       const done = new Set(), msg = () => showSheet(`<p class="muted">${L(`正在抓照片 ${done.size}/${all.length}…`, `Loading photos ${done.size}/${all.length}…`)}</p>`);
       msg(); await loadPhotos(all, id => { if (!done.has(id)) { done.add(id); msg(); } });
       genMsg(); }
+    const lost = all.filter(id => !photoCache[id]).length;
+    if (lost && !partial) return showSheet(`<h2 style="margin-top:0">${L(`有 ${lost} 張照片沒抓到`, `${lost} photo${lost > 1 ? 's' : ''} couldn't be loaded`)}</h2>
+      <p class="muted">${L('可能是網路不穩。直接輸出的話，PDF 裡會少這幾張。', "The connection may be unstable. If you export now, the PDF won't include them.")}</p>
+      <div style="display:flex;gap:10px"><button class="btn" onclick="exportPdf(pdfRec, true)">${L('照樣輸出', 'Export anyway')}</button><button class="btn pri" onclick="exportPdf(pdfRec)">${L('重試', 'Retry')}</button></div>`);
     const groups = [];
     for (const f of PHOTO_FIELDS) {
       const urls = splitIds(r[f.k]).map(id => photoCache[id]).filter(Boolean);
@@ -1242,9 +1297,15 @@ function renderRecord(r){
       <button class="btn" onclick="exportPdf(current)">${t('輸出 PDF')}</button>
       <button class="btn pri" onclick="startEdit()">${L('修改這筆紀錄', 'Edit this record')}</button>
     </div>`;
-  const els = [...dv.querySelectorAll('[data-p]')];
+  showPhotos();
+}
+// 把紀錄頁的照片補上；抓不到的格子可以點一下重試
+function showPhotos(){
+  const els = [...$('detailView').querySelectorAll('[data-p]')].filter(el => !el.querySelector('img'));
+  els.forEach(el => el.innerHTML = '');
   loadPhotos(els.map(el => el.dataset.p), id => els.filter(el => el.dataset.p === id && !el.firstChild)
-    .forEach(el => el.innerHTML = `<img src="${photoCache[id]}" onclick="zoom(this)" alt="">`));
+    .forEach(el => el.innerHTML = `<img src="${photoCache[id]}" onclick="zoom(this)" alt="">`))
+    .then(() => els.filter(el => !el.firstChild).forEach(el => el.innerHTML = `<button type="button" class="retry" onclick="showPhotos()">${L('沒抓到<br>點一下重試', 'Not loaded<br>Tap to retry')}</button>`));
 }
 function backToList(){ $('detailView').classList.add('hide'); openSearch(); }
 function backFromRecord(){ venueOpen ? openVenue(venueOpen) : backToList(); }
@@ -1267,7 +1328,7 @@ function openVenue(v){
       <div class="m">${esc(r['藝人／專案'])} · ${L(esc(r['填寫人']) + ' 填寫', 'by ' + esc(r['填寫人']))}</div></a>`).join('')}`;
 }
 function startEdit(){
-  const r = current; editId = r.ID;
+  const r = current; stashForm(); editId = r.ID;
   setData(r);
   photoSets = {};
   PHOTO_FIELDS.forEach((f, pi) => photoSets[pi] = splitIds(r[f.k]).map(id => ({id, url: photoCache[id] || ''})));
@@ -1278,7 +1339,7 @@ function startEdit(){
   $('editBanner').classList.remove('hide'); $('draftBanner').classList.add('hide'); $('done').classList.add('hide');
   step = 0; showTab('form');
 }
-function cancelEdit(){ $('editBanner').classList.add('hide'); clearForm(); showTab('search'); }
+function cancelEdit(){ newForm(); showTab('search'); }
 // 點照片放大；同一組的照片可以左右滑（電腦用左右鍵或兩側按鈕）
 function zoom(img){
   const box = img.closest('.photos'), urls = box ? [...box.querySelectorAll('img')].map(i => i.src) : [img.src];
