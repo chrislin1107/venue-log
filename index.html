@@ -231,6 +231,63 @@ header :focus-visible{outline-color:var(--headink)}
 :root[data-theme=light] .brand .l-dark{display:none} :root[data-theme=light] .brand .l-light{display:block}
 @media (max-width:374px){.brand span{display:none}}
 @media (max-width:420px){:lang(en) .brand span{display:none}}
+/* ===== 電腦版（手機版不受影響；高度不到 500 的是手機橫拿，照手機版）===== */
+#pickHint{display:none}
+@media not all and (min-width:960px) and (min-height:500px){#listView.under{display:none}}
+@media (min-width:960px) and (min-height:500px),(min-width:700px) and (min-height:500px) and (hover:hover),(min-width:700px) and (orientation:portrait){
+  /* 頁首收成一排；黑底時跟內容同色，只留一條細線 */
+  :root:not([data-theme=light]){--head:#0c0e10;--headink:#f0f2f4;--headsub:#a3abb4;--headline:#474e57}
+  :root:not([data-theme=light]) .brand .l-dark{display:none} :root:not([data-theme=light]) .brand .l-light{display:block}
+  .wrap{max-width:1248px;padding:0 24px 128px}
+  header{top:0;margin:0 -24px;padding:0 24px;height:60px;display:flex;align-items:center;
+    border-bottom:1px solid;border-image:linear-gradient(var(--headline),var(--headline)) 0 0 1 0/0 0 1px 0/0 100vmax 0 100vmax}
+  .brand{display:contents}
+  .brand-r{order:2;margin-left:auto}
+  .tabs{align-self:stretch;border:0;margin-left:44px;gap:30px}
+  .tabs button{padding:3px 0 0;margin-bottom:0}
+  /* 填寫：表單、步驟、按鈕同一條邊 */
+  #viewForm,.nav .in{max-width:640px;margin-left:auto;margin-right:auto}
+  .nav{padding-left:24px;padding-right:24px}
+  .steps{margin-top:28px}
+  .steps button{padding:14px 14px}
+  .chips[data-n="5"],.chips[data-n="10"]{grid-template-columns:repeat(5,1fr)}
+  .chips[data-n="6"]{grid-template-columns:repeat(6,1fr)}
+  .chips[data-n="5"] button,.chips[data-n="10"] button{font-size:14.5px;padding-left:4px;padding-right:4px}
+  button:hover{filter:brightness(1.12)} :root[data-theme=light] .btn:not(.pri):hover,:root[data-theme=light] .chips button:not(.on):hover{filter:brightness(.96)}
+  .tabs button:hover{color:var(--headink);filter:none}
+  /* 查詢 */
+  #gate{max-width:440px;margin:72px auto 0!important;padding:28px 26px 26px}
+  #listView,#detailView{max-width:640px;margin-left:auto;margin-right:auto}
+  #brandFilter{margin:0;padding:0;flex-wrap:wrap}
+  .item:hover{background:var(--soft)}
+}
+@media (min-width:960px) and (min-height:500px){
+  #viewSearch{display:grid;grid-template-columns:372px minmax(0,1fr);column-gap:32px;align-items:start}
+  #gate{grid-column:1/-1;width:440px}
+  #listView,#detailView{max-width:none;margin:0;min-width:0}
+  #listView{position:sticky;top:61px;height:calc(100vh - 61px);overflow-y:auto;padding:10px 0 24px;scrollbar-width:none}
+  #listView::-webkit-scrollbar{display:none}
+  #list .item.on{background:var(--ink);color:var(--onink);border-color:var(--ink)}
+  #list .item.on .m,#list .item.on .d i{color:inherit;opacity:.72}
+  #detailView{position:relative;padding-top:28px}
+  #detailView .back.tolist{display:none}
+  #detailView .back{padding-top:0}
+  #listView:not(.hide)~#detailView.hide~#pickHint{display:grid;place-items:center;margin-top:28px;min-height:calc(100vh - 160px);border:1.5px dashed var(--line2);color:var(--sub);text-align:center}
+  .rt{font-size:34px;margin-top:0}
+  .acts{position:absolute;top:28px;right:0}
+  .back:not(.tolist)~.acts{top:20px}
+  .acts .btn{flex:none;min-height:44px;padding:8px 16px;font-size:15px}
+  .back.tolist~.rt{padding-right:300px}
+  .facts b{font-size:32px} .facts>div{padding:15px 16px}
+  .facts b.long{font-size:16px}
+  .sec{padding:16px 18px 10px}
+  .sec .photos{grid-template-columns:1fr 1fr;gap:10px} .sec .photos div{aspect-ratio:4/3}
+  .sec .photos div:only-child{grid-column:1/-1;aspect-ratio:3/2}
+}
+@media (min-width:1180px) and (min-height:500px){
+  .secs{display:grid;grid-template-columns:1fr 1fr;column-gap:14px}
+  .secs>.wide,.secs>:only-child{grid-column:1/-1}
+}
 </style>
 </head>
 <body>
@@ -289,6 +346,7 @@ header :focus-visible{outline-color:var(--headink)}
       <p class="muted" style="text-align:center;margin-top:20px"><span id="who"></span> · <a style="color:inherit;cursor:pointer" onclick="logout()" data-t="登出">登出</a></p>
     </div>
     <div id="detailView" class="hide"></div>
+    <div id="pickHint"><span data-t="從左邊選一筆，內容會顯示在這裡">從左邊選一筆，內容會顯示在這裡</span></div>
   </section>
 </div>
 
@@ -381,6 +439,7 @@ const ERR = [['授權碼錯太多次', 'Too many wrong codes. Try again in a few
 const tErr = m => LANG === 'en' ? ((ERR.find(([z]) => String(m).startsWith(z)) || [])[1] || m) : m;
 const STEP_EN = ['Basics', 'Conditions', 'Issues'];   // 步驟列空間小，英文用短的
 const EN = {
+  '從左邊選一筆，內容會顯示在這裡':'Pick one on the left to see it here',
   '場館筆記':'Venue Notes', '填寫':'Fill in', '查詢／修改':'Search / Edit', '正在修改':'Editing', '取消修改':'Cancel edit',
   '已恢復上次還沒送出的內容':'Restored your unsent draft', '清空重填':'Clear & restart', '送出成功':'Submitted', '這筆會先由管理員審核，通過後才會出現在查詢裡。':'An admin will review this record before it shows up in search.', '修改完成':'Changes saved',
   '謝謝你留下這份紀錄，下一組人會用得到。':'Thanks for the notes — the next crew will need them.', '紀錄編號':'Record ID',
@@ -610,7 +669,7 @@ function fieldHtml(f){
   else if (f.t === 'number') ctl = `<input id="${id}" type="number" inputmode="decimal" step="${f.step || 'any'}"${ph}>`;
   else if (f.t === 'combo') ctl = `<input id="${id}" list="dl-${f.list}" placeholder="選擇或輸入">`;
   else if (f.t === 'area') ctl = `<textarea id="${id}"${ph}></textarea>`;
-  else if (f.t === 'chips' || f.t === 'multi') ctl = `<div class="chips" id="${id}" style="${chipCols(f.opts)}" data-multi="${f.t === 'multi' ? 1 : ''}">${f.opts.map(o => `<button type="button" data-v="${esc(o)}">${esc(t(o))}</button>`).join('')}</div>`
+  else if (f.t === 'chips' || f.t === 'multi') ctl = `<div class="chips" id="${id}" style="${chipCols(f.opts)}" data-n="${f.opts.length}" data-multi="${f.t === 'multi' ? 1 : ''}">${f.opts.map(o => `<button type="button" data-v="${esc(o)}">${esc(t(o))}</button>`).join('')}</div>`
     + (f.other ? `<input id="${id}_o" class="other hide" placeholder="${L('請填寫', 'Please specify')}" style="margin-top:8px">` : '');
   else if (f.t === 'stars') ctl = `<div class="stars" id="${id}">${[1,2,3,4,5].map(n => `<button type="button" data-v="${n}">★</button>`).join('')}</div>`;
   else if (f.t === 'photos') { const pi = PHOTO_FIELDS.indexOf(f);
@@ -1264,6 +1323,11 @@ function reportHtml(r, groups){
 /* ============ 查詢 ============ */
 let curTab = 'form', records = null, brand = '全部', mode = 'rec', venueOpen = null;
 const code = () => store.get('code', true);
+// 電腦版：左邊列表、右邊內容同時顯示。手機上列表用 under 收起來
+const TWO = matchMedia('(min-width:960px) and (min-height:500px)');
+let openId = '';
+const detOpen = () => !$('detailView').classList.contains('hide');
+function markOn(){ document.querySelectorAll('#list .item').forEach(a => a.classList.toggle('on', detOpen() && (a.dataset.venue ? a.dataset.venue === venueOpen : a.dataset.id === openId))); }
 
 function showTab(t){
   curTab = t;
@@ -1275,8 +1339,8 @@ async function openSearch(){
   const has = !!code();
   $('gate').classList.toggle('hide', has);
   if (!has) { $('listView').classList.add('hide'); $('detailView').classList.add('hide'); return; }
-  if (!$('detailView').classList.contains('hide')) return;
-  $('listView').classList.remove('hide');
+  if (detOpen() && !TWO.matches) return;
+  $('listView').classList.remove('hide'); $('listView').classList.toggle('under', detOpen());
   $('who').textContent = L('已登入：', 'Signed in: ') + (store.get('name', true) || '');
   if (!records) {
     $('list').innerHTML = `<p class="muted">${L('載入中…', 'Loading…')}</p>`;
@@ -1300,14 +1364,15 @@ const isAuthErr = m => /授權碼|access code|too many wrong/i.test(String(m));
 // 網路不穩時不要把人登出：顯示錯誤和「重試」
 function loadFail(m, retry, inDetail){
   const html = `<p class="msg">${esc(m)}</p><button class="btn" style="width:100%" onclick="${retry}">${L('重試', 'Retry')}</button>`;
-  if (inDetail) $('detailView').innerHTML = `<button class="back" onclick="backFromRecord()">‹ ${L('回列表', 'Back to list')}</button>` + html;
+  if (inDetail) $('detailView').innerHTML = `<button class="back${venueOpen ? '' : ' tolist'}" onclick="backFromRecord()">‹ ${L('回列表', 'Back to list')}</button>` + html;
   else $('list').innerHTML = html;
 }
 function logout(){
   store.set('code', null, true); store.set('name', null, true); records = null;
   $('detailView').classList.add('hide'); openSearch();
 }
-function renderList(){
+function renderList(){ drawList(); markOn(); }
+function drawList(){
   $('modeSwitch').innerHTML = [['rec', L('依紀錄', 'By record')], ['venue', L('依場館', 'By venue')]].map(([m, t]) =>
     `<button type="button" class="${m === mode ? 'on' : ''}" onclick="mode='${m}';renderList()">${t}</button>`).join('');
   const brands = ['全部', 'L-Acoustics', 'd&b', 'Meyer Sound', '其他'];
@@ -1328,7 +1393,7 @@ function renderList(){
   }
   $('list').onclick = null;
   $('count').textContent = L(`共 ${rows.length} 筆`, `${rows.length} record${rows.length === 1 ? '' : 's'}`);
-  $('list').innerHTML = rows.map(r => `<a class="item" data-id="${esc(r.ID)}" onclick="openRecord(this.dataset.id)">
+  $('list').innerHTML = rows.map(r => `<a class="item" data-id="${esc(r.ID)}" onclick="venueOpen=null;openRecord(this.dataset.id)">
     ${dateBlock(r['演出日期'])}<span class="b"><span class="v">${esc(r['場館'])}${isPend(r) ? `<span class="tag pend">${L('待審核', 'Pending')}</span>` : ''}</span>
     <span class="m">${dots([r['城市'], r['藝人／專案'], ...moreDates(r['演出日期'])])}</span>
     <span class="m">${dots([tv(r['系統品牌']), L(r['填寫人'] + ' 填寫', 'By ' + r['填寫人'])])}</span></span></a>`).join('') || `<p class="muted">${L('沒有符合的紀錄', 'No matching records')}</p>`;
@@ -1346,11 +1411,11 @@ async function review(ok){
   } catch (e) { isAuthErr(e.message) ? kick(e.message) : toast(e.message); }
 }
 async function openRecord(id){
-  $('listView').classList.add('hide');
+  $('listView').classList.add('under'); openId = id;
   const dv = $('detailView'); dv.classList.remove('hide'); dv.innerHTML = `<p class="muted">${L('載入中…', 'Loading…')}</p>`;
-  window.scrollTo(0, 0);
-  try { current = await call('getRecord', code(), id); }
-  catch (e) { return isAuthErr(e.message) ? kick(e.message) : loadFail(e.message, `openRecord('${String(id).replace(/[^\w-]/g, '')}')`, true); }
+  window.scrollTo(0, 0); markOn();
+  try { const r = await call('getRecord', code(), id); if (openId !== id) return; current = r; }   // 連點兩筆時只留最後點的
+  catch (e) { if (openId !== id) return; return isAuthErr(e.message) ? kick(e.message) : loadFail(e.message, `openRecord('${String(id).replace(/[^\w-]/g, '')}')`, true); }
   renderRecord(current);
 }
 function renderRecord(r){
@@ -1358,20 +1423,20 @@ function renderRecord(r){
   const secs = SECTIONS.map(s => {
     const rows = s.fields.filter(f => f.t !== 'photos' && f.t !== 'files' && f.t !== 'head' && r[f.k] && f.k !== '下次要注意' && !FACTS.some(x => x[0] === f.k)).map(f =>
       `<dt${f.t === 'area' ? ' class="w"' : ''}>${esc(t(f.label || f.k))}</dt><dd${f.t === 'area' ? ' class="w"' : ''}>${f.t === 'stars' ? '★'.repeat(+r[f.k]) + '☆'.repeat(5 - r[f.k]) : f.t === 'date' ? esc(showDates(r[f.k])) : esc(tv(r[f.k]))}</dd>`).join('');
-    return rows ? `<div class="card sec"><h3>${esc(t(s.title))}</h3><dl>${rows}</dl></div>` : '';
+    return rows ? `<div class="card sec${s === SECTIONS[2] ? ' wide' : ''}"><h3>${esc(t(s.title))}</h3><dl>${rows}</dl></div>` : '';
   }).join('');
-  dv.innerHTML = `<button class="back" onclick="backFromRecord()">‹ ${venueOpen ? L('回場館', 'Back to venue') : L('回列表', 'Back to list')}</button>
+  dv.innerHTML = `<button class="back${venueOpen ? '' : ' tolist'}" onclick="backFromRecord()">‹ ${venueOpen ? L('回場館', 'Back to venue') : L('回列表', 'Back to list')}</button>
     <h2 class="rt">${esc(r['場館'])}</h2>
     <p class="rs">${esc(r['城市'])} · ${esc(showDates(r['演出日期']))} · ${esc(r['藝人／專案'])}</p>
     ${isPend(r) ? `<div class="card pendbox"><p>${L('這筆沒用授權碼送出，正在等審核，只有管理員看得到。', 'Submitted without an access code. Waiting for review; only admins can see it.')}</p>
       <div style="display:flex;gap:10px"><button class="btn" onclick="review(false)">${L('刪除', 'Delete')}</button><button class="btn pri" onclick="review(true)">${L('通過', 'Approve')}</button></div></div>` : ''}
     ${r['下次要注意'] ? `<div class="next"><h3>${esc(t('下次要注意'))}</h3><p>${esc(r['下次要注意'])}</p></div>` : ''}
     ${factsHtml(r)}
-    ${secs}
+    <div class="secs">${secs}</div>
     ${PHOTO_FIELDS.map(f => { const ids = splitIds(r[f.k]); return ids.length ? `<div class="card sec"><h3>${esc(t(f.label || f.k))}</h3><div class="photos">${ids.map(p => `<div data-p="${esc(p)}"></div>`).join('')}</div></div>` : ''; }).join('')}
     ${FILE_FIELDS.map(f => { const fs = parseFiles(r[f.k]); return fs.length ? `<div class="card sec"><h3>${esc(t(f.k))}</h3><div class="filelist">${fs.map(x => `<div><span>${esc(x.n)}</span><b data-id="${esc(x.id)}" onclick="downloadFile(this.dataset.id)">${L('下載', 'Download')}</b></div>`).join('')}</div></div>` : ''; }).join('')}
     <p class="muted" style="font-size:12px">${L('編號', 'ID')} ${esc(r.ID)} · ${L('建立', 'Created')} ${esc(r['建立時間'])} · ${L('最後修改', 'Last edited')} ${esc(r['最後修改時間'])}（${esc(r['最後修改人'])}）</p>
-    <div style="display:flex;gap:10px">
+    <div class="acts" style="display:flex;gap:10px">
       <button class="btn" onclick="exportPdf(current)">${t('輸出 PDF')}</button>
       <button class="btn pri" onclick="startEdit()">${L('修改這筆紀錄', 'Edit this record')}</button>
     </div>`;
@@ -1393,9 +1458,9 @@ function openVenue(v){
   const notes = rs.filter(r => r['下次要注意']);
   const st = rs.map(r => +r['場地好做程度']).filter(Boolean);
   const avg = st.length ? (st.reduce((a, b) => a + b, 0) / st.length).toFixed(1) : '';
-  $('listView').classList.add('hide');
-  const dv = $('detailView'); dv.classList.remove('hide'); window.scrollTo(0, 0); detailKind = 'venue';
-  dv.innerHTML = `<button class="back" onclick="venueOpen=null;backToList()">‹ ${L('回場館列表', 'Back to venues')}</button>
+  $('listView').classList.add('under'); openId = '';
+  const dv = $('detailView'); dv.classList.remove('hide'); window.scrollTo(0, 0); detailKind = 'venue'; markOn();
+  dv.innerHTML = `<button class="back tolist" onclick="venueOpen=null;backToList()">‹ ${L('回場館列表', 'Back to venues')}</button>
     <h2 class="rt">${esc(v)}</h2>
     <p class="rs">${esc(rs[0] ? rs[0]['城市'] : '')} · ${L(`共 ${rs.length} 筆紀錄`, `${rs.length} record${rs.length === 1 ? '' : 's'}`)}${avg ? ` · ${L('平均好做程度', 'Avg. ease')} ${avg} ★` : ''}</p>
     ${notes.length ? `<div class="next"><h3>${L('歷次「下次要注意」', '"Notes for next time" from every visit')}</h3>${notes.map(r => `<div class="note">
@@ -1462,10 +1527,13 @@ function setTheme(v){
   document.documentElement.dataset.theme = v; try { localStorage.setItem('theme', v); } catch (e) {}
   themeLabel();
 }
+const WIDE = matchMedia('(min-width:960px) and (min-height:500px),(min-width:700px) and (min-height:500px) and (hover:hover),(min-width:700px) and (orientation:portrait)');   // 跟 CSS 電腦版的條件一樣
+WIDE.addEventListener('change', () => themeLabel());
+TWO.addEventListener('change', () => { if (curTab === 'search') openSearch(); });
 function themeLabel(){
   const light = document.documentElement.dataset.theme === 'light', b = $('themeBtn');
   b.title = light ? L('換成黑底', 'Switch to dark') : L('換成白底', 'Switch to light'); b.setAttribute('aria-label', b.title);
-  document.querySelector('meta[name="theme-color"]').content = light ? '#13161a' : '#eceff1';   // 手機狀態列跟頁首同色
+  document.querySelector('meta[name="theme-color"]').content = light ? '#13161a' : WIDE.matches ? '#0c0e10' : '#eceff1';   // 手機狀態列跟頁首同色
 }
 function applyLang(){
   themeLabel();
@@ -1484,7 +1552,7 @@ function setLang(l){
   applyLang(); showStep();
   if (curTab === 'search' && code()) {
     if (!$('detailView').classList.contains('hide')) { if (detailKind === 'venue') openVenue(venueOpen); else if (current) renderRecord(current); }
-    else renderList();
+    if (records) renderList();
   }
   if (curTab !== 'form') $('nav').classList.add('hide');
 }
