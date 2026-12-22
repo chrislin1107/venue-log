@@ -223,6 +223,9 @@ input::placeholder,textarea::placeholder{font-weight:400}
 dl{grid-template-columns:minmax(88px,38%) 1fr}
 @media (max-width:350px){.steps button{padding:12px 6px;gap:4px;font-size:13px}}
 .grid>.f:nth-last-child(2):has(+.hide){border-bottom:0}
+/* 手機寬度：有加天數（或螢幕很窄）時，日期和填寫人各佔一整列，日期才不會被切掉 */
+@media (max-width:640px){.grid:has(.md)>.f.half{grid-column:span 2;border-right:0}}
+@media (max-width:350px){.grid>.f.half{grid-column:span 2;border-right:0}}
 /* 頁首的黑白切換 */
 .themeb{width:44px;height:44px;border:0;background:none;color:var(--headink);padding:0;cursor:pointer;display:grid;place-items:center}
 .themeb svg{width:21px;height:21px;display:block}
