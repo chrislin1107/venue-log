@@ -37,7 +37,7 @@ header{position:sticky;top:-60px;z-index:9;background:var(--head);color:var(--he
 .helpv .bar{position:sticky;top:0;display:flex;align-items:center;justify-content:space-between;background:var(--bg);padding:6px 0 10px;z-index:1}
 .helpv .bar b{font-size:20px}
 .helpv .bar button{width:44px;height:44px;border:0;background:none;color:var(--ink);font-size:26px;cursor:pointer}
-.helpv img{display:block;width:100%;height:auto;background:#fff;margin-bottom:14px}
+.helpv img{display:block;width:100%;height:auto;background:var(--sheet);margin-bottom:14px}
 .stepname{display:none}
 /* 目前那步的名字已經寫在步驟列，標題只留給螢幕報讀 */
 .page>h2{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);margin:0}
@@ -357,7 +357,7 @@ header :focus-visible{outline-color:var(--headink)}
 <div class="helpv hide" id="help"><div class="in">
   <div class="bar"><b data-t="使用說明">使用說明</b><button type="button" onclick="closeHelp()" aria-label="關閉">×</button></div>
   <p class="muted" style="margin:0 0 12px" data-t="長按圖片可以存到手機（電腦按右鍵另存）。">長按圖片可以存到手機（電腦按右鍵另存）。</p>
-  <img id="guide1" alt=""><img id="guide2" alt="">
+  <img id="guide1" alt=""><img id="guide2" alt=""><img id="guide3" alt="">
 </div></div>
 <div class="zoom" id="sheet" style="background:rgba(0,0,0,.55)" onclick="if(event.target===this)this.style.display='none'">
   <div class="card" style="width:min(92vw,560px);margin:0">
@@ -1497,10 +1497,10 @@ function galIdx(){ const g = $('gal'); return Math.round(g.scrollLeft / (g.clien
 function galCount(){ const n = $('gal').children.length; $('zc').textContent = n > 1 ? `${galIdx() + 1} / ${n}` : ''; }
 function galGo(d){ const g = $('gal'); g.scrollTo({left: (galIdx() + d) * g.clientWidth, behavior: 'smooth'}); }
 // 使用說明：圖片打開時才載入，平常不拖慢網頁
-const GUIDE_BASE = '', GUIDE_V = 'd0706349';
+const GUIDE_BASE = '', GUIDE_V = '773e33eb';
 function openHelp(){
-  const sfx = LANG === 'en' ? '_en' : '';
-  [1, 2].forEach(n => { const i = $('guide' + n); i.src = GUIDE_BASE + `guide${n}${sfx}.png?v=` + GUIDE_V; i.alt = t('使用說明') + ' ' + n; });
+  const sfx = (LANG === 'en' ? '_en' : '') + (document.documentElement.dataset.theme === 'light' ? '_light' : '');   // 說明圖跟著底色換
+  [1, 2, 3].forEach(n => { const i = $('guide' + n); i.src = GUIDE_BASE + `guide${n}${sfx}.png?v=` + GUIDE_V; i.alt = t('使用說明') + ' ' + n; });
   $('help').classList.remove('hide'); $('help').scrollTop = 0; document.body.style.overflow = 'hidden';
 }
 function closeHelp(){ $('help').classList.add('hide'); document.body.style.overflow = ''; }
