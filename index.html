@@ -48,7 +48,8 @@ label.t{display:block;font-weight:600}
 .moredates .md{position:relative;margin-top:8px}
 .moredates .md button{position:absolute;right:0;top:0;width:40px;height:100%;padding:0;border:0;background:none;color:var(--sub);font-size:20px;cursor:pointer}
 .moredates .md input{padding-right:40px}
-.adddate{border:0;background:none;color:var(--link);font:inherit;font-size:14px;font-weight:600;padding:10px 0 4px;cursor:pointer}
+/* 加一天放在「演出日期」標題那列的右側，不佔高度 */
+.adddate{position:absolute;right:0;top:0;height:36px;border:0;background:none;color:var(--link);font:inherit;font-size:13.5px;font-weight:600;padding:6px 14px 0 8px;white-space:nowrap;cursor:pointer}
 .sugg-box{position:absolute;left:0;right:0;background:var(--pop);border:1px solid var(--line2);border-radius:var(--r);z-index:8;max-height:264px;overflow:auto;box-shadow:0 14px 30px var(--shadow)}
 .sugg-box div{padding:12px 14px;cursor:pointer;border-bottom:1px solid var(--line)} .sugg-box div:last-child{border:0}
 .sugg-box div:hover{background:var(--soft)}
@@ -666,8 +667,9 @@ function fieldHtml(f){
   const lab = `<label class="t" for="${id}">${esc(t(f.label || f.k))}${f.req ? '<em>*</em>' : ''}</label>`;
   const ph = f.ph ? ` placeholder="${esc(t(f.ph))}"` : '';
   let ctl = '';
-  if (f.t === 'date') ctl = `<input id="${id}" type="date" min="${DATE_MIN}" max="${DATE_MAX}"${ph}>`   // 設 max 後年份只能打 4 碼
-    + (f.multi ? `<div class="moredates" id="${id}_more"></div><button type="button" class="adddate" onclick="addDate(${ALL.indexOf(f)})">＋ ${L('加一天', 'Add a day')}</button>` : '');
+  if (f.t === 'date') ctl = (f.multi ? `<button type="button" class="adddate" aria-label="${L('加一天', 'Add a day')}" onclick="addDate(${ALL.indexOf(f)})">＋ ${L('加一天', 'Day')}</button>` : '')
+    + `<input id="${id}" type="date" min="${DATE_MIN}" max="${DATE_MAX}"${ph}>`   // 設 max 後年份只能打 4 碼
+    + (f.multi ? `<div class="moredates" id="${id}_more"></div>` : '');
   else if (f.t === 'text' || f.t === 'time') ctl = `<input id="${id}" type="${f.t}"${ph}>`;
   else if (f.t === 'number') ctl = `<input id="${id}" type="number" inputmode="decimal" step="${f.step || 'any'}"${ph}>`;
   else if (f.t === 'combo') ctl = `<input id="${id}" list="dl-${f.list}" placeholder="選擇或輸入">`;
@@ -1500,7 +1502,7 @@ function galIdx(){ const g = $('gal'); return Math.round(g.scrollLeft / (g.clien
 function galCount(){ const n = $('gal').children.length; $('zc').textContent = n > 1 ? `${galIdx() + 1} / ${n}` : ''; }
 function galGo(d){ const g = $('gal'); g.scrollTo({left: (galIdx() + d) * g.clientWidth, behavior: 'smooth'}); }
 // 使用說明：圖片打開時才載入，平常不拖慢網頁
-const GUIDE_BASE = '', GUIDE_V = '773e33eb';
+const GUIDE_BASE = '', GUIDE_V = '397d1559';
 function openHelp(){
   const sfx = (LANG === 'en' ? '_en' : '') + (document.documentElement.dataset.theme === 'light' ? '_light' : '');   // 說明圖跟著底色換
   [1, 2, 3].forEach(n => { const i = $('guide' + n); i.src = GUIDE_BASE + `guide${n}${sfx}.png?v=` + GUIDE_V; i.alt = t('使用說明') + ' ' + n; });
